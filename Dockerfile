@@ -1,7 +1,7 @@
 FROM node:26.13.1-slim AS builder
 
 WORKDIR /app
-RUN npm install -g npm@12.2.2
+RUN npm install -g npm@12.2.3
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY tsconfig.json ./
@@ -27,7 +27,7 @@ RUN cd /tmp/context && head="$(cat .git/HEAD 2>/dev/null)"; \
 FROM node:26.13.1-slim
 
 WORKDIR /app
-RUN npm install -g npm@12.2.2
+RUN npm install -g npm@12.2.3
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY assets/legal/ ./assets/legal/
