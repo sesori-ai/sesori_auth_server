@@ -1,4 +1,4 @@
-FROM node:26.13.1-slim AS builder
+FROM node:26.14.0-slim AS builder
 
 WORKDIR /app
 RUN npm install -g npm@12.2.3
@@ -24,7 +24,7 @@ RUN cd /tmp/context && head="$(cat .git/HEAD 2>/dev/null)"; \
     fi; \
     printf '%s\n' "$head" > /app/dist/commit.txt
 
-FROM node:26.13.1-slim
+FROM node:26.14.0-slim
 
 WORKDIR /app
 RUN npm install -g npm@12.2.3
