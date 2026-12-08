@@ -5,7 +5,7 @@
   "description": "Node.js auth server for Sesori Mobile App",
   "main": "dist/index.js",
   "engines": {
-    "node": ">=26.13.1 <27.0.0"
+    "node": ">=26.14.0 <27.0.0"
   },
   "scripts": {
     "start": "tsx src/index.ts",
@@ -38,26 +38,26 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/websocket": "^11.3.7",
     "@google-cloud/bigquery": "^9.6.1",
-    "@soniox/node": "^2.5.0",
+    "@soniox/node": "^2.6.0",
     "argon2": "^0.45.2",
     "fastify": "^5.12.8",
     "firebase-admin": "^14.5.1",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.3",
-    "lru-cache": "^11.5.3",
+    "lru-cache": "^11.5.4",
     "mongodb": "^7.9.1",
-    "music-metadata": "^12.8.1",
-    "openai": "^7.63.0",
+    "music-metadata": "^13.0.3",
+    "openai": "^7.65.0",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-prettier": "^5.5.7",
     "madge": "^8.0.0",
     "mongodb-memory-server": "^11.4.0",
