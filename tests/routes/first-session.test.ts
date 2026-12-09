@@ -24,7 +24,7 @@ describe("POST /sessions/first-session", () => {
     mock.restoreAll();
   });
 
-  async function post(args: { accessToken: string | null; body: unknown }) {
+  async function post(args: { accessToken: string | null; body: unknown; remoteAddress?: string }) {
     return ctx.app.inject({
       method: "POST",
       url: "/sessions/first-session",
@@ -33,6 +33,8 @@ describe("POST /sessions/first-session", () => {
         "content-type": "application/json",
       },
       payload: JSON.stringify(args.body),
+      // Loopback callers skip rate limiting.
+      ...(args.remoteAddress ? { remoteAddress: args.remoteAddress } : {}),
     });
   }
 
@@ -58,16 +60,20 @@ describe("POST /sessions/first-session", () => {
     assert.ok((await activationStateRepo.findByUserId(other.userId))?.firstSessionAt);
   });
 
-  it("keeps the earliest time when called again", async () => {
+  it("keeps the earliest times when called again", async () => {
     const user = await ctx.createUser();
+    const bridge = await bridgeRepo.register({ userId: user.userId, name: "Desk", platform: "macos", hostKey: null });
+    const body = { bridgeId: bridge.bridgeId };
 
-    assert.equal((await post({ accessToken: user.accessToken, body: { bridgeId: null } })).statusCode, 204);
-    const first = (await activationStateRepo.findByUserId(user.userId))?.firstSessionAt;
-    assert.ok(first);
+    assert.equal((await post({ accessToken: user.accessToken, body })).statusCode, 204);
+    const account = (await activationStateRepo.findByUserId(user.userId))?.firstSessionAt;
+    const bridgeAt = (await bridgeRepo.findById(bridge.bridgeId))?.firstSessionAt;
+    assert.ok(account);
+    assert.ok(bridgeAt);
 
-    assert.equal((await post({ accessToken: user.accessToken, body: { bridgeId: null } })).statusCode, 204);
-    const second = (await activationStateRepo.findByUserId(user.userId))?.firstSessionAt;
-    assert.deepEqual(second, first);
+    assert.equal((await post({ accessToken: user.accessToken, body })).statusCode, 204);
+    assert.deepEqual((await activationStateRepo.findByUserId(user.userId))?.firstSessionAt, account);
+    assert.deepEqual((await bridgeRepo.findById(bridge.bridgeId))?.firstSessionAt, bridgeAt);
   });
 
   it("does not attribute the first session to another user's bridge", async () => {
@@ -81,14 +87,27 @@ describe("POST /sessions/first-session", () => {
     assert.equal((await bridgeRepo.findById(bridge.bridgeId))?.firstSessionAt, undefined);
   });
 
-  it("returns 400 for a malformed bridge id and records nothing", async () => {
+  it("treats a malformed bridge id as absent and still records the milestone", async () => {
     const user = await ctx.createUser();
 
     const res = await post({ accessToken: user.accessToken, body: { bridgeId: "not-a-bridge-id" } });
 
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.json<{ error: string }>().error, "bad_request");
-    assert.equal((await activationStateRepo.findByUserId(user.userId))?.firstSessionAt ?? null, null);
+    assert.equal(res.statusCode, 204);
+    assert.ok((await activationStateRepo.findByUserId(user.userId))?.firstSessionAt);
+  });
+
+  it("limits each account to 10 calls a minute", async () => {
+    const user = await ctx.createUser();
+
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      statuses.push(
+        (await post({ accessToken: user.accessToken, body: {}, remoteAddress: "198.51.100.7" })).statusCode,
+      );
+    }
+
+    assert.deepEqual(statuses.slice(0, 10), Array(10).fill(204));
+    assert.equal(statuses[10], 429);
   });
 
   it("returns 401 without an Authorization header", async () => {

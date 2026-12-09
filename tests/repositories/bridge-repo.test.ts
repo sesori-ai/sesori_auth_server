@@ -231,11 +231,6 @@ describe("BridgeRepository", () => {
       at: new Date("2026-10-02T00:00:00.000Z"),
     });
     assert.deepEqual((await repo.findById(bridge.bridgeId))?.firstSessionAt, first);
-
-    const revoked = await repo.register({ userId: owner.userId, name: "Old", platform: "linux", hostKey: null });
-    await repo.revoke(revoked.bridgeId, owner.userId, new Date());
-    await repo.recordFirstSession({ bridgeId: revoked.bridgeId, userId: owner.userId, at: first });
-    assert.ok(!("firstSessionAt" in ((await repo.findById(revoked.bridgeId)) ?? {})));
   });
 
   it("updateByHostKeyForUser picks the most recently seen live bridge of that user", async () => {

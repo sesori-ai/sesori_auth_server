@@ -327,6 +327,8 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   await app.register(sessionRoutes, {
     sessionMetadataService: services.sessionMetadataService,
     activationService: services.activationService,
+    tokenService: services.tokenService,
+    resolveClientIp,
     requireAuth,
   });
 
