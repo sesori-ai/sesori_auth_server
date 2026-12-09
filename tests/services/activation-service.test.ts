@@ -114,7 +114,7 @@ describe("ActivationService", () => {
     const sessionAt = new Date("2026-07-12T11:00:00.000Z");
 
     await service.recordBridgeSetup(user.userId, bridgeAt);
-    const state = await service.recordFirstSession(user.userId, sessionAt);
+    const state = await service.recordFirstSession({ userId: user.userId, observedAt: sessionAt });
 
     assert.equal(state.mobileSetupAt, null);
     assert.equal(state.bridgeSetupAt?.toISOString(), bridgeAt.toISOString());
@@ -216,7 +216,7 @@ describe("ActivationService", () => {
       updatedAt: historicalAt,
     });
 
-    const state = await service.recordFirstSession(user.userId, observedAt);
+    const state = await service.recordFirstSession({ userId: user.userId, observedAt: observedAt });
 
     assert.equal(state.firstSessionAt?.toISOString(), historicalAt.toISOString());
   });
@@ -228,7 +228,7 @@ describe("ActivationService", () => {
     await activationStateRepo.recordMilestones(user.userId, { mobileSetupAt: mobileAt }, mobileAt);
     const bridge = await bridgeRepo.register({ userId: user.userId, name: "Repair", platform: BridgePlatform.linux });
 
-    const state = await service.recordFirstSession(user.userId, sessionAt);
+    const state = await service.recordFirstSession({ userId: user.userId, observedAt: sessionAt });
 
     assert.equal(state.bridgeSetupAt?.toISOString(), bridge.addedAt.toISOString());
     assert.equal(state.firstSessionAt?.toISOString(), sessionAt.toISOString());
@@ -241,7 +241,7 @@ describe("ActivationService", () => {
     const laterAt = new Date("2026-07-12T10:00:01.000Z");
     await activationStateRepo.recordMilestones(user.userId, { firstSessionAt: laterAt }, laterAt);
 
-    const state = await service.recordFirstSession(user.userId, earlierAt);
+    const state = await service.recordFirstSession({ userId: user.userId, observedAt: earlierAt });
 
     assert.equal(state.firstSessionAt?.toISOString(), earlierAt.toISOString());
   });

@@ -396,3 +396,10 @@ export const generateMetadataReplySchema = z.object({
   worktreeName: z.string(),
 });
 export type GenerateMetadataReply = z.infer<typeof generateMetadataReplySchema>;
+
+export const recordFirstSessionBodySchema = z.object({
+  // Attributes the first session to a computer. Absent or null before the bridge has registered. A malformed id
+  // is dropped so the account's milestone is still recorded.
+  bridgeId: bridgeIdSchema.nullish().catch(undefined),
+});
+export type RecordFirstSessionBody = z.infer<typeof recordFirstSessionBodySchema>;

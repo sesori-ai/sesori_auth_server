@@ -46,7 +46,7 @@ The selected signal is the first valid authenticated request to `/sessions/gener
 
 Historical daily-usage documents do not store the exact first metadata-request time. Reconciliation uses the earliest qualifying document's `createdAt` as the best available timestamp; it may predate the metadata request within that UTC day when transcription created the document first.
 
-Known limitation: command-only session creation may not call metadata generation. Such a user can receive a session reminder despite having created a command-only session. The agreed copy asks them to create a new session and remains directionally correct. A dedicated bridge-to-auth session-created event is deferred.
+Known limitation: command-only session creation may not call metadata generation. Such a user can receive a session reminder despite having created a command-only session. The copy asks them to send Sesori their first message, which remains directionally correct. A dedicated bridge-to-auth session-created event is deferred.
 
 ## Timestamp Semantics
 
