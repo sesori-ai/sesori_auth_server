@@ -111,7 +111,7 @@ The equality fields precede each due-time range field so the future sweep querie
 - A process restart loses only the current polling interval, not reminder eligibility.
 - Sending is gated by `ACTIVATION_REMINDERS_ENABLED`, defaulting to false.
 - Milestone recording remains active independently of the sending flag.
-- Activation tracking failures are logged and isolated from the user-facing endpoint that produced the milestone.
+- Activation tracking failures in the 1.x endpoint hooks are logged and isolated from the user-facing endpoint that produced the milestone. `POST /sessions/first-session` (PR5) is the deliberate exception: it answers with an error so the bridge retries.
 - Reminder completion is marked after `NotificationService.sendToUser` resolves while FCM is available, including a result with zero registered devices. FCM-unavailable, thrown-send, and zero-success results containing retryable per-token failures remain retryable.
 - See `CONSIDERATIONS.md` for the narrow crash window in which strict exactly-once delivery cannot be guaranteed.
 
@@ -334,7 +334,7 @@ Acceptance criteria:
 - [x] Add authenticated `POST /sessions/first-session` with a Zod body `{ bridgeId?: string | null }` that answers 204.
 - [x] Record the account's `firstSessionAt` through `ActivationService.recordFirstSession`, keeping the earliest time.
 - [x] Record the bridge's first session only for a valid bridge id the caller owns; treat a malformed id as absent.
-- [x] Let a recording failure answer with an error so the bridge retries at a later Sesori reply.
+- [x] Let a recording failure answer with an error so the bridge retries at a later Sesori reply. This is a deliberate exception to the failure isolation in Delivery Architecture; the 1.x endpoint hooks stay isolated.
 - [x] Rate-limit the route to 10 calls a minute per account with `buildAccountRateLimitKey`.
 - [x] Keep generate-metadata's 1.x recording unchanged.
 - [x] Leave the backfill unchanged, and document why it cannot cover 2.0 users.
