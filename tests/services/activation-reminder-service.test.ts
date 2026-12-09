@@ -165,7 +165,7 @@ describe("ActivationReminderService", () => {
         {
           userId: "session-user",
           category: "system_update",
-          title: "Start your first session",
+          title: "Send Sesori your first message",
           collapseKey: "activation_first_session",
         },
       ],

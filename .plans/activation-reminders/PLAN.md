@@ -20,7 +20,7 @@ This file is the authoritative implementation tracker. A future session should r
 - PR4 delivery status: merged as PR #42
 - Live GitHub delivery state: verify with `gh pr list --head invalid-request-body-log --state all`
 - Last updated: 2026-12-09
-- PR4 is the final planned implementation slice. PR #43 preserves the all-app activation semantics while widening token registration to all supported platforms.
+- PR5 (#132) is the final planned implementation slice: the 2.0 first-session endpoint, paired with bridge PR sesori-ai/sesori_apps_monorepo#3117. PR #43 preserves the all-app activation semantics while widening token registration to all supported platforms.
 
 ## Resume Instructions
 
@@ -54,11 +54,11 @@ This file is the authoritative implementation tracker. A future session should r
 
 All reminders use category `system_update`.
 
-| Reminder      | Title                           | Body                                                                                         |
-| ------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| Bridge 1      | Finish setting up Sesori        | Install the Sesori bridge on your computer to connect your coding agents.                    |
-| Bridge 2      | Your Sesori setup is unfinished | You haven't connected your computer yet. Install the Sesori bridge to unlock Sesori.         |
-| First session | Start your first session        | You're all set up! You haven't started a new session yet - create one to put Sesori to work. |
+| Reminder      | Title                           | Body                                                                                 |
+| ------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
+| Bridge 1      | Finish setting up Sesori        | Install the Sesori bridge on your computer to connect your coding agents.            |
+| Bridge 2      | Your Sesori setup is unfinished | You haven't connected your computer yet. Install the Sesori bridge to unlock Sesori. |
+| First session | Send Sesori your first message  | You're all set up! Send Sesori your first message from the app to put it to work.    |
 
 ## Target Data Model
 
@@ -323,6 +323,36 @@ PR4 exit condition:
 
 - Operators can preview and then launch a controlled existing-user re-engagement wave.
 
+## PR5 - 2.0 First-Session Signal
+
+Implementation: complete
+
+Intended post-merge status: merged
+
+Acceptance criteria:
+
+- [x] Add authenticated `POST /sessions/first-session` with a Zod body `{ bridgeId?: string | null }` that answers 204.
+- [x] Record the account's `firstSessionAt` through `ActivationService.recordFirstSession`, keeping the earliest time.
+- [x] Record the bridge's first session only for a valid bridge id the caller owns; treat a malformed id as absent.
+- [x] Let a recording failure answer with an error so the bridge retries at a later Sesori reply.
+- [x] Rate-limit the route to 10 calls a minute per account with `buildAccountRateLimitKey`.
+- [x] Keep generate-metadata's 1.x recording unchanged.
+- [x] Leave the backfill unchanged, and document why it cannot cover 2.0 users.
+- [x] Reword the session reminder for 2.0, which has no New-session path.
+- [x] Add route tests for recording, idempotence, foreign and malformed bridge ids, the rate limit, auth, and failure.
+- [x] `npm run build`, `npm run lint` and `npm run format:check` pass.
+- [x] Full test suite passes.
+
+PR5 verification results:
+
+- `tests/routes/first-session.test.ts`: passed, 8 tests.
+- `npm test`: passed, 0 failed.
+- `tsc --noEmit`, `eslint src tests` and `prettier --check` on `src` and `tests`: passed.
+
+PR5 exit condition:
+
+- After deploy and the bridge release with #3117, 2.0 users get `firstSessionAt` at the first Sesori reply, and the session reminder stops for them.
+
 ## Rollout
 
 1. Merge/deploy PR1. Confirm collection and indexes exist; user behavior is unchanged.
@@ -331,6 +361,7 @@ PR4 exit condition:
 4. Enable organic reminders and monitor logs/error rate.
 5. Merge PR4, run dry-run, review counts, then apply at a suitable time for primary user regions.
 6. Compare conversion timestamps before/after reminder sends through MongoDB aggregation.
+7. Merge and deploy PR5 (#132) so `POST /sessions/first-session` is live, then merge bridge PR sesori-ai/sesori_apps_monorepo#3117. A bridge released before the deploy gets a 404, which it logs once per run without retrying.
 
 ## Deferred
 
@@ -356,3 +387,4 @@ PR4 exit condition:
 - 2026-07-16: PR3 merged as #41 (`c0ec782`). PR4 implemented dry-run-first operator tooling, fixed-cohort keyset batching, historical reconciliation, atomic controlled baselines, deterministic jitter, progress/final reporting, an operations runbook, and comprehensive tests, then merged as PR #42. Post-merge PR3 feedback was also addressed with enums, CAS semantics, bounded disposal, token-safe logging, structured-log regressions, throughput defaults, and architecture documentation. All verification passed.
 - 2026-07-16: PR #43 expands push-token storage to macOS, Windows, and Linux while preserving the product funnel's all-app activation semantics. Every supported app token establishes or reconciles the historically named `mobileSetupAt`; same-owner platform changes retain the first registration timestamp, ownership transfers reset it, and bridge-reminder copy is platform-neutral.
 - 2026-12-09: PR5 (#132) adds `POST /sessions/first-session`, so 2.0 bridges, which never call generate-metadata, can record the first-session milestone at the first Sesori reply (Sesori's first text reply to a message the user sent). It records the account milestone and, for a valid own bridge id, the bridge's; a malformed bridge id is treated as absent. Rate-limited per account. The companion bridge change is sesori-ai/sesori_apps_monorepo#3117. The backfill is unchanged because the server has no evidence of 2.0 users' first Sesori reply.
+- 2026-12-09: PR5 review: the session reminder no longer asks 2.0 users to create a new session, a path 2.0 removed. It is now "Send Sesori your first message" / "You're all set up! Send Sesori your first message from the app to put it to work." Added the PR5 section and the PR5 rollout step.
