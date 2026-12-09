@@ -181,7 +181,12 @@ export class BridgeRepository {
     }
 
     await this.#collection.updateOne(
-      { bridgeId: args.bridgeId, userId: new ObjectId(args.userId), firstSessionAt: { $exists: false } },
+      {
+        bridgeId: args.bridgeId,
+        userId: new ObjectId(args.userId),
+        revokedAt: null,
+        firstSessionAt: { $exists: false },
+      },
       { $set: { firstSessionAt: args.at, updatedAt: args.at } },
     );
   }

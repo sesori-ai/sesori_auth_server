@@ -39,7 +39,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRouteOptions> = async (fas
       const userId = getUserId({ request });
       const { bridgeId } = bodyResult.data;
       try {
-        await activationService.recordFirstSession(userId);
+        await activationService.recordFirstSession({ userId });
         if (bridgeId) {
           await activationService.recordBridgeFirstSession({ userId, bridgeId });
         }
@@ -68,7 +68,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRouteOptions> = async (fas
 
       const userId = getUserId({ request });
       const { bridgeId } = bodyResult.data;
-      await activationService.recordFirstSession(userId);
+      await activationService.recordFirstSession({ userId });
       if (bridgeId) {
         await activationService.recordBridgeFirstSession({ userId, bridgeId });
       }

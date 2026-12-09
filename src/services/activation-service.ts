@@ -99,8 +99,8 @@ export class ActivationService {
     return this.#recordReconciledMilestones(userId, "bridgeSetupAt", observedAt);
   }
 
-  async recordFirstSession(userId: string, observedAt = new Date()): Promise<ActivationState> {
-    return this.#recordReconciledMilestones(userId, "firstSessionAt", observedAt);
+  async recordFirstSession(args: { userId: string; observedAt?: Date }): Promise<ActivationState> {
+    return this.#recordReconciledMilestones(args.userId, "firstSessionAt", args.observedAt ?? new Date());
   }
 
   async recordBridgeFirstSession(args: { userId: string; bridgeId: string; observedAt?: Date }): Promise<void> {
