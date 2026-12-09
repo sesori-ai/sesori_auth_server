@@ -6,7 +6,7 @@ Improve user activation by measuring and nudging users through this funnel:
 
 1. App setup: the user registers a push-notification device token from any supported app platform.
 2. Bridge setup: the user registers the desktop bridge.
-3. Full activation: the user creates a new session, represented by the first valid authenticated call to `POST /sessions/generate-metadata`.
+3. Full activation: the user creates a new session, represented by the first valid authenticated call to `POST /sessions/generate-metadata` (1.x bridges) or `POST /sessions/first-session` (2.0 bridges, sent once when Sesori's first reply to the user is delivered).
 
 This file is the authoritative implementation tracker. A future session should read this file and `.plans/activation-reminders/CONSIDERATIONS.md` before changing code.
 
@@ -41,7 +41,7 @@ This file is the authoritative implementation tracker. A future session should r
 - Notification taps rely on the app's default open behavior; V1 adds no activation-specific deep link.
 - App setup is the first device-token registration from any supported app platform, not account creation. The supported values are iOS, Android, macOS, Windows, and Linux.
 - Bridge setup is the first bridge registration, not the first relay connection.
-- First session is the first valid authenticated `POST /sessions/generate-metadata` call. Metadata failure is non-fatal in the bridge and session creation continues, so the response does not need to succeed. This deliberately measures creation of a new text-backed session, not messages in existing sessions.
+- First session is the first valid authenticated `POST /sessions/generate-metadata` call. Metadata failure is non-fatal in the bridge and session creation continues, so the response does not need to succeed. This deliberately measures creation of a new text-backed session, not messages in existing sessions. 2.0 bridges have no New-session path and never call generate-metadata; they call `POST /sessions/first-session` once, when Sesori's first text reply to a prompt the user sent is delivered, and retry on a later reply after a failure. The backfill cannot cover 2.0 users: the server holds no evidence of their first reply (product analytics is opt-in and pseudonymized, so it must not feed account emails), so their milestone is set by the bridge at their next Sesori reply.
 - Bridge reminder 1 is due approximately 2 hours after app setup.
 - Bridge reminder 2 is due approximately 24 hours after app setup, but only after bridge reminder 1 completed in an earlier sweep.
 - The single session reminder is due approximately 24 hours after both app and bridge setup. Its organic baseline is `max(mobileSetupAt, bridgeSetupAt)`.
