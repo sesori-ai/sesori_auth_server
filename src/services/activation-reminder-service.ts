@@ -32,7 +32,7 @@ const REMINDER_PAYLOADS: Record<ActivationReminderKind, NotificationPayload> = {
   [ActivationReminderKind.Session]: {
     category: NotificationCategory.SystemUpdate,
     title: "Send Sesori your first message",
-    body: "You're all set up! Send Sesori your first message from the app to put it to work.",
+    body: "You're all set up! Tell Sesori what you need and it gets to work.",
     collapseKey: "activation_first_session",
   },
 };

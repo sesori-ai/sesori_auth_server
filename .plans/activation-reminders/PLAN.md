@@ -58,7 +58,7 @@ All reminders use category `system_update`.
 | ------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
 | Bridge 1      | Finish setting up Sesori        | Install the Sesori bridge on your computer to connect your coding agents.            |
 | Bridge 2      | Your Sesori setup is unfinished | You haven't connected your computer yet. Install the Sesori bridge to unlock Sesori. |
-| First session | Send Sesori your first message  | You're all set up! Send Sesori your first message from the app to put it to work.    |
+| First session | Send Sesori your first message  | You're all set up! Tell Sesori what you need and it gets to work.                    |
 
 ## Target Data Model
 
@@ -387,4 +387,4 @@ PR5 exit condition:
 - 2026-07-16: PR3 merged as #41 (`c0ec782`). PR4 implemented dry-run-first operator tooling, fixed-cohort keyset batching, historical reconciliation, atomic controlled baselines, deterministic jitter, progress/final reporting, an operations runbook, and comprehensive tests, then merged as PR #42. Post-merge PR3 feedback was also addressed with enums, CAS semantics, bounded disposal, token-safe logging, structured-log regressions, throughput defaults, and architecture documentation. All verification passed.
 - 2026-07-16: PR #43 expands push-token storage to macOS, Windows, and Linux while preserving the product funnel's all-app activation semantics. Every supported app token establishes or reconciles the historically named `mobileSetupAt`; same-owner platform changes retain the first registration timestamp, ownership transfers reset it, and bridge-reminder copy is platform-neutral.
 - 2026-12-09: PR5 (#132) adds `POST /sessions/first-session`, so 2.0 bridges, which never call generate-metadata, can record the first-session milestone at the first Sesori reply (Sesori's first text reply to a message the user sent). It records the account milestone and, for a valid own bridge id, the bridge's; a malformed bridge id is treated as absent. Rate-limited per account. The companion bridge change is sesori-ai/sesori_apps_monorepo#3117. The backfill is unchanged because the server has no evidence of 2.0 users' first Sesori reply.
-- 2026-12-09: PR5 review: the session reminder no longer asks 2.0 users to create a new session, a path 2.0 removed. It is now "Send Sesori your first message" / "You're all set up! Send Sesori your first message from the app to put it to work." Added the PR5 section and the PR5 rollout step.
+- 2026-12-09: PR5 review: the session reminder no longer asks 2.0 users to create a new session, a path 2.0 removed. It is now "Send Sesori your first message" / "You're all set up! Tell Sesori what you need and it gets to work." Added the PR5 section and the PR5 rollout step.
