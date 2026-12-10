@@ -326,7 +326,7 @@ const HARNESSES = [
 
 const EVENT_PARAMS: Record<string, Record<string, string[]>> = {
   analytics_schema_ready: {},
-  analytics_activation_ready: { activation_schema_version: ["1"] },
+  analytics_activation_ready: { activation_schema_version: ["1", "2"] },
   project_inventory_loaded: { inventory_state: CONTENT_STATES },
   session_activity_viewed: { activity_state: CONTENT_STATES },
   session_message_sent: { submission_kind: SUBMISSION_KINDS, input_mode: INPUT_MODES },
@@ -411,6 +411,18 @@ const EVENT_PARAMS: Record<string, Record<string, string[]>> = {
     question_count: ["0", "1", "2_5", "6_plus"],
     has_images: BOOLEANS,
   },
+  sesori_first_message_sent: {},
+  sesori_first_reply_received: {},
+  sesori_first_agent_created: {},
+  sesori_first_agent_work_completed: {},
+  inbox_question_page_opened: { question_count: ["0", "1", "2_5", "6_plus"] },
+  inbox_question_page_finished: {
+    outcome: ["answered", "dismissed"],
+    surface: ["one_tap", "page"],
+    question_count: ["0", "1", "2_5", "6_plus"],
+  },
+  inbox_todo_finished: { outcome: ["done", "dismissed"] },
+  inbox_todo_refine_requested: {},
 };
 
 function paramCombinations(input: { params: Record<string, string[]> }): Record<string, string>[] {
@@ -443,8 +455,8 @@ const VALID_BODY = eventBody({ name: "session_permission_answered", params: { de
 const RATE_LIMIT_CLIENT_ADDRESS = "198.51.100.61";
 
 describe("Product analytics event schema", () => {
-  it("covers exactly the 35 contract events", () => {
-    assert.equal(Object.keys(EVENT_PARAMS).length, 35);
+  it("covers exactly the 43 contract events", () => {
+    assert.equal(Object.keys(EVENT_PARAMS).length, 43);
     assert.deepEqual(
       [...productAnalyticsEventBodySchema.options.map((option) => option.shape.name.value)].sort(),
       Object.keys(EVENT_PARAMS).sort(),
@@ -486,6 +498,25 @@ describe("Product analytics event schema", () => {
       const result = productAnalyticsEventBodySchema.safeParse(eventBody({ name: "prompt_files_sent", params }));
       assert.equal(result.success, false, JSON.stringify(params));
     }
+  });
+
+  // Desktop 2.0 sent these before the server accepted them.
+  it("accepts Sesori's funnel steps and activation schema version 2", () => {
+    const bodies = [
+      eventBody({ name: "analytics_activation_ready", params: { activation_schema_version: "2" } }),
+      eventBody({ name: "sesori_first_message_sent", params: {} }),
+      eventBody({ name: "sesori_first_reply_received", params: {} }),
+      eventBody({ name: "sesori_first_agent_created", params: {} }),
+      eventBody({ name: "sesori_first_agent_work_completed", params: {} }),
+    ];
+    for (const body of bodies) {
+      assert.equal(productAnalyticsEventBodySchema.safeParse(body).success, true, JSON.stringify(body));
+    }
+    const unknownVersion = eventBody({
+      name: "analytics_activation_ready",
+      params: { activation_schema_version: "3" },
+    });
+    assert.equal(productAnalyticsEventBodySchema.safeParse(unknownVersion).success, false);
   });
 
   it("rejects a raw question count", () => {
