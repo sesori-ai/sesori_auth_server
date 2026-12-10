@@ -105,6 +105,16 @@ export enum ProductAnalyticsEventName {
   SessionSentToSession = "session_sent_to_session",
   SessionForked = "session_forked",
   QuestionPageFinished = "question_page_finished",
+  // Sesori 2.0's funnel: each step once per installation, with no params.
+  SesoriFirstMessageSent = "sesori_first_message_sent",
+  SesoriFirstReplyReceived = "sesori_first_reply_received",
+  SesoriFirstAgentCreated = "sesori_first_agent_created",
+  SesoriFirstAgentWorkCompleted = "sesori_first_agent_work_completed",
+  // Sesori 2.0's inbox: Questions and To-dos.
+  InboxQuestionPageOpened = "inbox_question_page_opened",
+  InboxQuestionPageFinished = "inbox_question_page_finished",
+  InboxTodoFinished = "inbox_todo_finished",
+  InboxTodoRefineRequested = "inbox_todo_refine_requested",
 }
 
 // Uppercase to match GA4's IOS and ANDROID in the same warehouse column.
@@ -116,6 +126,8 @@ export enum ProductAnalyticsEventPlatform {
 
 export enum ProductAnalyticsActivationSchemaVersion {
   V1 = "1",
+  // Activation is Sesori's first reply in its chat (sesori_first_reply_received).
+  V2 = "2",
 }
 
 export enum ProductAnalyticsContentState {
@@ -322,6 +334,19 @@ export enum ProductAnalyticsQuestionCountBucket {
   One = "1",
   TwoToFive = "2_5",
   SixPlus = "6_plus",
+}
+
+// Where the user settled a question page in Sesori's inbox: the one-tap answer
+// on its card, or the full page.
+export enum ProductAnalyticsInboxPageSurface {
+  OneTap = "one_tap",
+  Page = "page",
+}
+
+// How the user closed a To-do in Sesori's inbox.
+export enum ProductAnalyticsInboxTodoOutcome {
+  Done = "done",
+  Dismissed = "dismissed",
 }
 
 // Whether a confirmed scheduled-task save created the task or edited it.
@@ -602,6 +627,27 @@ export const productAnalyticsEventBodySchema = z.discriminatedUnion("name", [
       has_images: z.enum(ProductAnalyticsBoolean),
     }),
   }),
+  eventBodySchema({ name: ProductAnalyticsEventName.SesoriFirstMessageSent, params: noEventParamsSchema }),
+  eventBodySchema({ name: ProductAnalyticsEventName.SesoriFirstReplyReceived, params: noEventParamsSchema }),
+  eventBodySchema({ name: ProductAnalyticsEventName.SesoriFirstAgentCreated, params: noEventParamsSchema }),
+  eventBodySchema({ name: ProductAnalyticsEventName.SesoriFirstAgentWorkCompleted, params: noEventParamsSchema }),
+  eventBodySchema({
+    name: ProductAnalyticsEventName.InboxQuestionPageOpened,
+    params: z.strictObject({ question_count: z.enum(ProductAnalyticsQuestionCountBucket) }),
+  }),
+  eventBodySchema({
+    name: ProductAnalyticsEventName.InboxQuestionPageFinished,
+    params: z.strictObject({
+      outcome: z.enum(ProductAnalyticsQuestionPageOutcome),
+      surface: z.enum(ProductAnalyticsInboxPageSurface),
+      question_count: z.enum(ProductAnalyticsQuestionCountBucket),
+    }),
+  }),
+  eventBodySchema({
+    name: ProductAnalyticsEventName.InboxTodoFinished,
+    params: z.strictObject({ outcome: z.enum(ProductAnalyticsInboxTodoOutcome) }),
+  }),
+  eventBodySchema({ name: ProductAnalyticsEventName.InboxTodoRefineRequested, params: noEventParamsSchema }),
 ]);
 
 export type ProductAnalyticsEventBody = z.infer<typeof productAnalyticsEventBodySchema>;
