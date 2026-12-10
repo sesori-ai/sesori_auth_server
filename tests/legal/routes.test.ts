@@ -159,7 +159,6 @@ describe("Legal routes", () => {
       for (const disclosure of [
         "OpenAI",
         "Soniox",
-        "Anthropic",
         "Google Analytics 4",
         "Meta Pixel",
         "Singular Flutter SDK",

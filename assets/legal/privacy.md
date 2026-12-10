@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: November 15, 2026_
+_Last updated: December 10, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, project-scoped glossary features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -226,11 +226,9 @@ We use service providers, analytics providers, attribution providers, and advert
 | Cloudflare, Inc.                       | Reverse proxy, DNS, security edge services, and related network infrastructure                                                                                            | Global edge network; provider headquartered in the United States                                                |
 | OpenAI, L.L.C.                         | Voice transcription and short text feature processing, including glossary context supplied with a voice request                                                            | United States                                                                                                   |
 | Soniox, Inc.                           | Voice transcription, including glossary context supplied with a voice request                                                                                              | United States (US regional project)                                                                              |
-| Anthropic, PBC                         | Short text feature processing (e.g., session title naming)                                                                                                                 | United States                                                                                                   |
-| Google LLC (Firebase, Google Cloud, and Google Analytics) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, and Crashlytics                            | United States and Google global infrastructure                                                                  |
+| Google LLC (Firebase, Google Cloud, and Google Analytics) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, Remote Config, and Crashlytics                          | United States and Google global infrastructure                                                                  |
 | Meta Platforms Ireland Limited and Meta Platforms, Inc. | Meta Pixel, advertising measurement and optimization, Customer List Custom Audiences, Lookalike Audiences, and related Meta advertising services                          | European Union, United States, and Meta global infrastructure                                                    |
 | Singular Labs, Inc.                    | Mobile install and re-engagement attribution, campaign analytics, deep linking, fraud prevention, and configured advertising-partner postbacks                             | United States and Singular global infrastructure                                                                |
-| Functional Software, Inc. (Sentry)     | Error monitoring and crash diagnostics                                                                                                                                     | United States                                                                                                   |
 
 Google, Meta, Singular, and configured advertising partners may receive the identifiers, events, and campaign data described in Sections 3.9 through 3.11. Their processing is also governed by the applicable provider terms and privacy documentation, including [Google's Privacy Policy](https://policies.google.com/privacy), [Meta's Business Tools Terms](https://www.facebook.com/legal/technology_terms), [Meta's Customer List Custom Audiences Terms](https://www.facebook.com/legal/terms/customaudience), and [Singular's Privacy Policy](https://www.singular.net/privacy-policy/).
 
@@ -307,7 +305,7 @@ If we become aware of a personal data breach that creates a risk to your rights 
 
 Sesori will **not** use your content, including voice recordings, transcripts, or project glossary terms, to train machine learning or AI models, whether general-purpose or Sesori-specific.
 
-OpenAI and Soniox may receive selected project glossary terms as context with a voice transcription request; Anthropic is used for short text feature processing. Our agreements with these sub-processors prohibit them from using your inputs or outputs processed on our behalf to train their general-purpose or foundation models. We rely on the API and enterprise data processing terms offered by these providers, which include no-training commitments for data submitted through their APIs.
+OpenAI and Soniox may receive selected project glossary terms as context with a voice transcription request; OpenAI is also used for short text feature processing. Our agreements with these sub-processors prohibit them from using your inputs or outputs processed on our behalf to train their general-purpose or foundation models. We rely on the API and enterprise data processing terms offered by these providers, which include no-training commitments for data submitted through their APIs.
 
 Voice transcription is served by one configured provider at a time. When Soniox is configured for the official Service, audio is processed and temporarily stored in Soniox's United States regional project. Audio submitted for file-based transcription is stored by the provider only for as long as the transcription job requires and is deleted immediately after the transcript is returned; in rare cases such as an unexpected server restart, residual audio may persist briefly until an operator cleanup removes it. If live transcription is enabled later, live transcription audio will be processed in transit and not retained by the provider. Sesori does not store your audio or transcripts.
 
@@ -317,7 +315,7 @@ We do not use your personal data for solely automated decision-making that produ
 
 ## 14. Analytics, diagnostics, advertising, and platform tracking controls
 
-The Service currently uses analytics, diagnostic, and advertising tools in the apps and hosted features, including Firebase Analytics, Firebase Crashlytics, Sentry, Google Analytics 4, and Meta Pixel, to understand usage, detect failures, measure campaigns, and improve reliability. Official mobile release builds configured for advertising attribution also use the Singular Flutter SDK as described in Sections 3.10 and 14.2.
+The Service currently uses analytics, diagnostic, and advertising tools in the apps and hosted features, including Firebase Analytics, Firebase Crashlytics, Google Analytics 4, and Meta Pixel, to understand usage, detect failures, measure campaigns, and improve reliability. Official mobile release builds configured for advertising attribution also use the Singular Flutter SDK as described in Sections 3.10 and 14.2.
 
 ### 14.1 Account-linked product analytics control
 
@@ -332,7 +330,7 @@ This control applies only to the account-linked product analytics events describ
 - account and bridge records required to operate Sesori
 - analytics behavior from an older app version
 - account-linked events on a remote supported installation before it next establishes authentication or explicitly refreshes its preference
-- separate crash and diagnostic processing through tools such as Firebase Crashlytics or Sentry
+- separate crash and diagnostic processing through tools such as Firebase Crashlytics
 - website Google Analytics and Meta Pixel processing described in Section 14.3
 - Singular install attribution, advertising-partner postbacks, or other mobile advertising processing
 - Meta Customer List Custom Audiences, Lookalike Audiences, or other advertising audience processing
