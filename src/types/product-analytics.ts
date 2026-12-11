@@ -255,6 +255,7 @@ export enum ProductAnalyticsHarness {
   Deepseek = "deepseek",
   GrokBuild = "grok_build",
   Antigravity = "antigravity",
+  MuseCode = "muse_code",
   Other = "other",
 }
 
