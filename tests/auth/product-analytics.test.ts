@@ -321,6 +321,7 @@ const HARNESSES = [
   "deepseek",
   "grok_build",
   "antigravity",
+  "muse_code",
   "other",
 ];
 
