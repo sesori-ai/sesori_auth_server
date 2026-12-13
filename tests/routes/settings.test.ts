@@ -13,6 +13,7 @@ type NotificationsBody = {
   agentRequested: boolean;
   agentUrgent: boolean;
   inboxThreshold: string;
+  sessionMessage: boolean;
 };
 
 type SettingsBody = {
@@ -28,7 +29,18 @@ const ALL_ENABLED: NotificationsBody = {
   agentRequested: true,
   agentUrgent: true,
   inboxThreshold: "high",
+  sessionMessage: false,
 };
+
+// The notification keys the released v1.16.0 app reads, each as a required bool.
+const RELEASED_APP_BOOLEAN_KEYS = ["aiInteraction", "sessionMessage", "connectionStatus", "systemUpdate"] as const;
+
+function assertReadableByReleasedApp(notifications: NotificationsBody) {
+  for (const key of RELEASED_APP_BOOLEAN_KEYS) {
+    assert.equal(typeof notifications[key], "boolean", key);
+  }
+  assert.equal(notifications.sessionMessage, false);
+}
 
 // Seed documents whose notifications may carry keys outside the current registry
 // (a toggle that was later removed), so evolution behaviour can be exercised.
@@ -143,6 +155,21 @@ describe("/auth/settings routes", () => {
     }
   });
 
+  it("GET and PATCH responses keep the shape the released v1.16.0 app reads", async () => {
+    const user = await ctx.createUser();
+    const deviceId = randomUUID();
+
+    const fresh = await getSettings(user.accessToken, deviceId);
+    assertReadableByReleasedApp(fresh.json<SettingsBody>().notifications);
+
+    const patched = await patchSettings(user.accessToken, deviceId, { notifications: { sessionMessage: true } });
+    assert.equal(patched.statusCode, 200);
+    assertReadableByReleasedApp(patched.json<SettingsBody>().notifications);
+
+    const stored = await getSettings(user.accessToken, deviceId);
+    assertReadableByReleasedApp(stored.json<SettingsBody>().notifications);
+  });
+
   it("PATCH accepts the retired sessionMessage toggle from older apps and ignores it", async () => {
     const user = await ctx.createUser();
     const deviceId = randomUUID();
@@ -254,7 +281,7 @@ describe("/auth/settings routes", () => {
     const body = res.json<SettingsBody>();
     assert.deepEqual(body.notifications, { ...ALL_ENABLED, aiInteraction: false });
     assert.ok(!("retiredToggle" in body.notifications));
-    assert.ok(!("sessionMessage" in body.notifications));
+    assert.equal(body.notifications.sessionMessage, false);
   });
 
   it("DELETE clears every device the account configured, not just one", async () => {

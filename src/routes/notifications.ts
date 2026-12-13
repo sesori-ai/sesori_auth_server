@@ -12,6 +12,7 @@ import {
   type UnregisterFidParams,
 } from "../models/api.js";
 import { BridgeConnectionNotificationPolicy, BridgeStatusEvent, bridgeStatusFromWire } from "../models/bridge.js";
+import { NotificationCategory, NotificationEventType } from "../models/notification.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 import type { BridgeService } from "../services/bridge-service.js";
 import type { NotificationService } from "../services/notification-service.js";
@@ -37,6 +38,22 @@ export type NotificationRouteOptions = {
   requireAuth: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   requireRelayAuth: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 };
+
+// session_message is retired, but released bridges (v1.16.0) also send a
+// failed scheduled-task run under it. That push is not a turn completion, so it
+// travels as ai_interaction, keeping its data such as taskId. Every other
+// session_message push answers turned_off in NotificationService.
+function withLegacyCategoryRemapped(params: { body: SendNotificationBody }): SendNotificationBody {
+  const { body } = params;
+  if (
+    body.category === NotificationCategory.SessionMessage &&
+    body.data?.eventType === NotificationEventType.ScheduledTaskRunFailed
+  ) {
+    return { ...body, category: NotificationCategory.AiInteraction };
+  }
+
+  return body;
+}
 
 function getUserId(request: FastifyRequest): string {
   if (!request.user) throw new UnauthenticatedError();
@@ -122,7 +139,10 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
       }
 
       const userId = getUserId(request);
-      const result = await notificationService.sendToUser(userId, bodyResult.data);
+      const result = await notificationService.sendToUser(
+        userId,
+        withLegacyCategoryRemapped({ body: bodyResult.data }),
+      );
       return { ok: true, devicesNotified: result.devicesNotified, outcome: result.outcome };
     },
   );

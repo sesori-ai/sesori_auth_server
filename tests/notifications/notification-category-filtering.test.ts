@@ -362,31 +362,81 @@ describe("NotificationService category filtering", () => {
     }
   });
 
-  it("applies the default threshold to a legacy token for an inbox item", async () => {
+  it("skips legacy tokens for a new category and applies defaults to a device without settings", async () => {
+    for (const payload of [buildInboxPayload(InboxPriority.Whenever), buildInboxPayload(InboxPriority.High)]) {
+      const tokenRepo = createMockDeviceTokenRepo([
+        { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
+        { userId: "user-1", token: "token-a", platform: "android", deviceId: DEVICE_A },
+      ]);
+      const messaging = createMockMessaging([{ success: true }]);
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, createMockSettingsResolver({}));
+
+      const result = await service.sendToUser("user-1", payload);
+
+      if (payload.category === NotificationCategory.SesoriInbox && payload.priority === InboxPriority.Whenever) {
+        assert.equal(result.outcome, NotificationSendOutcome.TurnedOff, "the default threshold, high, drops whenever");
+        assert.equal(messaging.calls.length, 0);
+      } else {
+        assert.equal(result.outcome, NotificationSendOutcome.Sent);
+        assert.deepEqual(sentTokens(messaging.calls), ["token-a"], "the legacy token is never sent to");
+      }
+    }
+  });
+
+  it("skips legacy tokens for agent categories in a mixed account", async () => {
+    for (const category of [NotificationCategory.AgentRequested, NotificationCategory.AgentUrgent]) {
+      const tokenRepo = createMockDeviceTokenRepo([
+        { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
+        { userId: "user-1", token: "token-a", platform: "android", deviceId: DEVICE_A },
+      ]);
+      const messaging = createMockMessaging([{ success: true }]);
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, createMockSettingsResolver({}));
+
+      await service.sendToUser("user-1", buildPayload(category));
+
+      assert.deepEqual(sentTokens(messaging.calls), ["token-a"], category);
+    }
+  });
+
+  it("answers no_device for a new category when every token is legacy", async () => {
+    for (const payload of [
+      buildInboxPayload(InboxPriority.Urgent),
+      buildPayload(NotificationCategory.AgentRequested),
+      buildPayload(NotificationCategory.AgentUrgent),
+    ]) {
+      const tokenRepo = createMockDeviceTokenRepo([
+        { userId: "user-1", token: "legacy-a", platform: "ios", deviceId: null },
+        { userId: "user-1", token: "legacy-b", platform: "android" },
+      ]);
+      const messaging = createMockMessaging([{ success: true }, { success: true }]);
+      let resolverCalls = 0;
+      const settings: NotificationSettingsResolver = {
+        resolveNotificationsByDevice: async () => {
+          resolverCalls += 1;
+          return new Map();
+        },
+      };
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
+
+      const result = await service.sendToUser("user-1", payload);
+
+      assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice });
+      assert.equal(messaging.calls.length, 0);
+      assert.equal(resolverCalls, 0);
+    }
+  });
+
+  it("keeps legacy tokens delivering for legacy categories in a mixed account", async () => {
     const tokenRepo = createMockDeviceTokenRepo([
       { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
       { userId: "user-1", token: "token-a", platform: "android", deviceId: DEVICE_A },
     ]);
-    const messaging = createMockMessaging([{ success: true }]);
-    const settings = createMockSettingsResolver({ [DEVICE_A]: { inboxThreshold: InboxThreshold.All } });
-    const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
-
-    await service.sendToUser("user-1", buildInboxPayload(InboxPriority.Whenever));
-
-    assert.deepEqual(sentTokens(messaging.calls), ["token-a"], "a legacy token reads the default threshold, high");
-  });
-
-  it("sends nothing to legacy-only tokens when the default threshold excludes the item", async () => {
-    const tokenRepo = createMockDeviceTokenRepo([
-      { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
-    ]);
-    const messaging = createMockMessaging([{ success: true }]);
+    const messaging = createMockMessaging([{ success: true }, { success: true }]);
     const service = new NotificationService(tokenRepo.repo, messaging.messaging, createMockSettingsResolver({}));
 
-    const result = await service.sendToUser("user-1", buildInboxPayload(InboxPriority.Whenever));
+    await service.sendToUser("user-1", buildPayload(NotificationCategory.AiInteraction));
 
-    assert.equal(result.outcome, NotificationSendOutcome.TurnedOff);
-    assert.equal(messaging.calls.length, 0);
+    assert.deepEqual(sentTokens(messaging.calls), ["legacy-token", "token-a"]);
   });
 
   it("sends nothing and answers push_error when settings fail for a new category", async () => {

@@ -471,7 +471,9 @@ describe("NotificationService", () => {
   });
 
   it("flattens agentId into FCM data payload", async () => {
-    const tokenRepo = createMockDeviceTokenRepo([{ userId: "user-1", token: "token-a", platform: "ios" }]);
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "ios", deviceId: "550e8400-e29b-41d4-a716-446655440000" },
+    ]);
     const messaging = createMockMessaging([{ success: true }]);
     const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
 

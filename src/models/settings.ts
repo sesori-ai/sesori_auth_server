@@ -95,9 +95,14 @@ export const updateSettingsBodySchema = z
   });
 export type UpdateSettingsBody = z.infer<typeof updateSettingsBodySchema>;
 
+// The released v1.16.0 app reads sessionMessage as a required bool, so every
+// settings response keeps it, always false: "agent finished a turn" pushes are
+// no longer sent. It is never stored or read internally.
+export type NotificationSettingsView = NotificationSettings & { sessionMessage: false };
+
 export type SettingsConfigurationView = {
   deviceId: string;
-  notifications: NotificationSettings;
+  notifications: NotificationSettingsView;
   updatedAt: string | null;
 };
 

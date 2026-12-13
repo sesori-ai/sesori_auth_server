@@ -17,6 +17,14 @@ export enum NotificationCategory {
   AgentUrgent = "agent_urgent",
 }
 
+// Event types the server acts on. The bridge sends others too; data.eventType
+// stays a free string.
+export enum NotificationEventType {
+  // Sent by released bridges (v1.16.0) under session_message; see
+  // routes/notifications.ts for why it is re-categorised.
+  ScheduledTaskRunFailed = "scheduled_task_run_failed",
+}
+
 // Priority of a Sesori question page or To-dos item, as the bridge sends it.
 export enum InboxPriority {
   Urgent = "urgent",
@@ -39,9 +47,10 @@ export const NOTIFICATION_CATEGORY_TOGGLES: Record<
   [NotificationCategory.AgentUrgent]: "agentUrgent",
 };
 
-// Categories added with Sesori 2.0, which only new apps receive. They never fail
-// open: a token without stored settings gets the defaults, and a failed settings
-// read sends nothing. Older categories keep failing open (see AGENTS.md).
+// Categories added with Sesori 2.0, which only apps that send a deviceId
+// receive. They never fail open: a token without a deviceId is skipped, a device
+// without stored settings gets the defaults, and a failed settings read sends
+// nothing. Older categories keep failing open (see AGENTS.md).
 export const SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES: ReadonlySet<NotificationCategory> = new Set([
   NotificationCategory.SesoriInbox,
   NotificationCategory.AgentRequested,

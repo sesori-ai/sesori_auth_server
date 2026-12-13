@@ -131,21 +131,19 @@ export class NotificationService {
     this.#settingsResolver = settingsResolver;
   }
 
-  // Legacy categories fail open: a token with no deviceId predates per-device
-  // settings, and an unreadable preference is not proof of an opt-out, so both
-  // keep delivering. Categories in SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES
-  // apply the defaults to tokens without settings instead, and a failed
-  // settings read sends nothing (null).
+  // A token with no deviceId predates per-device settings and an unreadable
+  // preference is not proof of an opt-out, so both keep delivering. Only legacy
+  // categories reach those cases with tokens: sendToUser drops tokens without a
+  // deviceId for SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES, and for those a
+  // failed settings read sends nothing (null).
   async #selectOptedInTokens(
     userId: string,
     tokens: DeviceToken[],
     payload: NotificationPayload,
   ): Promise<DeviceToken[] | null> {
-    const failsOpen = !SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category);
-    const allowedByDefaults = deliveryAllowedBySettings({ settings: NOTIFICATION_SETTINGS_DEFAULTS, payload });
     // With no deviceId anywhere, the settings read cannot change the outcome.
     if (!tokens.some((deviceToken) => deviceToken.deviceId)) {
-      return failsOpen || allowedByDefaults ? tokens : [];
+      return tokens;
     }
 
     let settingsByDevice: Map<string, NotificationSettings>;
@@ -153,12 +151,12 @@ export class NotificationService {
       settingsByDevice = await this.#settingsResolver.resolveNotificationsByDevice(userId);
     } catch (error) {
       console.warn("Failed to read notification settings", { userId, category: payload.category, error });
-      return failsOpen ? tokens : null;
+      return SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category) ? null : tokens;
     }
 
     return tokens.filter((deviceToken) => {
       if (!deviceToken.deviceId) {
-        return failsOpen || allowedByDefaults;
+        return true;
       }
 
       const settings = settingsByDevice.get(deviceToken.deviceId) ?? NOTIFICATION_SETTINGS_DEFAULTS;
@@ -185,8 +183,14 @@ export class NotificationService {
       return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.PushError };
     }
 
-    const tokens = await this.#deviceTokenRepo.findByUserId(userId);
+    const userTokens = await this.#deviceTokenRepo.findByUserId(userId);
     abortSignal?.throwIfAborted();
+    // Settings-required categories reach only devices that send a deviceId
+    // (see AGENTS.md); a token without one cannot be matched to the device's
+    // settings, so for these categories it is not a device at all.
+    const tokens = SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category)
+      ? userTokens.filter((deviceToken) => deviceToken.deviceId)
+      : userTokens;
     if (tokens.length === 0) {
       return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice };
     }

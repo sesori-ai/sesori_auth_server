@@ -594,7 +594,31 @@ describe("Notification routes", () => {
     });
 
     it("still accepts the retired session_message category from older bridges", async () => {
-      assert.equal((await send({ category: "session_message" })).statusCode, 200);
+      sendCalls.length = 0;
+      const data = { category: "session_message", eventType: "agent_turn_completed", sessionId: "s-1" };
+      const res = await send({ category: "session_message", data });
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(
+        (sendCalls[0]?.payload as { category?: string }).category,
+        "session_message",
+        "a turn completion stays session_message, which NotificationService answers turned_off",
+      );
+    });
+
+    it("sends a released bridge's failed scheduled-task run as ai_interaction with its task id", async () => {
+      sendCalls.length = 0;
+      const data = { category: "session_message", eventType: "scheduled_task_run_failed", taskId: "task-9" };
+      const res = await send({ category: "session_message", data });
+
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(sendCalls[0]?.payload, {
+        category: "ai_interaction",
+        title: "Title",
+        body: "Body",
+        collapseKey: null,
+        data,
+      });
     });
   });
 
