@@ -291,7 +291,7 @@ After the insert, the server opens an issue in `ISSUE_REPORTS_GITHUB_REPO` as a 
 (`ISSUE_REPORTS_GITHUB_APP_ID`, `ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY`, `ISSUE_REPORTS_GITHUB_INSTALLATION_ID`; all
 required) with labels `needs-triage`, `source:<source>`, `platform:<platform>`. The issue carries the report id and
 the submitted fields, never the account id or email. A failed mirror leaves the report with `githubIssueNumber: null`
-for the sweep that runs at the next server start; nothing retries in between. The request and the sweep share one
+for the sweep, which runs at server start and then every 10 minutes. The request and the sweep share one
 lease (`mirrorClaimedUntil`), so two instances never open the same issue. If GitHub creates the issue but storing its
 number fails, a later sweep opens a second one; that is accepted. The description and excerpt are never logged.
 

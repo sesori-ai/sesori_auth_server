@@ -327,24 +327,14 @@ async function main() {
   const address = await app.listen({ port: config.PORT, host: "0.0.0.0" });
   console.log(`Server listening at ${address}`);
   activationReminderService.start();
-  // Mirrors reports a previous run stored but could not open an issue for.
-  void issueReportService.mirrorUnmirrored().then(
-    ({ mirrored }) => {
-      if (mirrored > 0) {
-        console.log(`[IssueReports] Startup sweep mirrored ${mirrored} reports`);
-      }
-    },
-    (error: unknown) => {
-      console.error("[IssueReports] Startup sweep failed:", error instanceof Error ? error.message : "unknown");
-    },
-  );
+  issueReportService.start();
 
   const shutdown = createShutdownHandler({
     app,
     mongo: dbConnector,
     waiters: [pendingAuthStore, appClientPresenceService],
     readDrainers: [appClientPresenceService],
-    producers: [bridgeStateTracker, activationReminderService],
+    producers: [bridgeStateTracker, activationReminderService, issueReportService],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),
   });

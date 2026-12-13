@@ -3,12 +3,16 @@ import type { IssueReportVersions, SubmitIssueReportBody } from "../models/issue
 import type { IssueReportRepository, MirrorableIssueReport } from "../repositories/issue-report-repo.js";
 
 // The request waits for the inline mirror, so keep it short; a miss is picked
-// up by the next startup sweep.
+// up by the next sweep.
 const INLINE_MIRROR_TIMEOUT_MS = 5_000;
 const SWEEP_MIRROR_TIMEOUT_MS = 15_000;
 // The mirror lease, far longer than either timeout. A lease left by an
 // instance that died mid-mirror expires and the next sweep takes the report.
 const MIRROR_LEASE_MS = 5 * 60 * 1000;
+// Sweeps run at startup and then on this interval, so a report whose lease
+// was still live at startup (its instance died mid-mirror) is not stranded
+// until the next restart.
+const SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 
 const NEEDS_TRIAGE_LABEL = "needs-triage";
 
@@ -22,6 +26,9 @@ export type IssueReportSubmitResult = { duplicate: boolean };
 export class IssueReportService {
   readonly #repo: IssueReportRepository;
   readonly #github: GithubIssueCreator;
+  #sweepTimer: NodeJS.Timeout | null = null;
+  #runningSweep: Promise<void> | null = null;
+  #disposed = false;
 
   constructor(deps: { issueReportRepo: IssueReportRepository; github: GithubIssueCreator }) {
     this.#repo = deps.issueReportRepo;
@@ -45,11 +52,49 @@ export class IssueReportService {
     return { duplicate: false };
   }
 
+  /** Sweeps now and then every SWEEP_INTERVAL_MS; a sweep never overlaps a running one. */
+  start(): void {
+    this.#sweepInBackground();
+    this.#sweepTimer = setInterval(() => this.#sweepInBackground(), SWEEP_INTERVAL_MS);
+    this.#sweepTimer.unref();
+  }
+
+  async dispose(): Promise<void> {
+    this.#disposed = true;
+    if (this.#sweepTimer) {
+      clearInterval(this.#sweepTimer);
+      this.#sweepTimer = null;
+    }
+
+    await this.#runningSweep;
+  }
+
+  #sweepInBackground(): void {
+    if (this.#disposed || this.#runningSweep) {
+      return;
+    }
+
+    this.#runningSweep = this.mirrorUnmirrored()
+      .then(
+        ({ mirrored }) => {
+          if (mirrored > 0) {
+            console.log(`[IssueReports] Sweep mirrored ${mirrored} reports`);
+          }
+        },
+        (error: unknown) => {
+          console.error("[IssueReports] Sweep failed:", error instanceof Error ? error.message : "unknown");
+        },
+      )
+      .finally(() => {
+        this.#runningSweep = null;
+      });
+  }
+
   /**
-   * Mirrors every unmirrored report once, at startup. Each report's lease is
+   * Mirrors every unmirrored report whose lease has expired. Each lease is
    * taken atomically first, so neither a second instance's sweep nor a request
-   * still mirroring inline opens the same issue. Stops at the first failure: GitHub is likely down, and the next
-   * start tries again. Nothing retries in between.
+   * still mirroring inline opens the same issue. Stops at the first failure:
+   * GitHub is likely down, and the next sweep tries again.
    */
   async mirrorUnmirrored(): Promise<{ mirrored: number }> {
     let mirrored = 0;

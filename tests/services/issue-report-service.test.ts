@@ -99,6 +99,44 @@ describe("IssueReportService mirroring", () => {
     assert.equal(numbers.includes(null), false);
   });
 
+  it("mirrors a report whose lease was live at one sweep in a later sweep after it expires", async () => {
+    // An instance died mid-mirror moments ago: its lease is still live.
+    const now = new Date();
+    const stored = await repo.insertLeased({
+      userId: new ObjectId().toHexString(),
+      report: report({ title: "crashed mid-mirror" }),
+      now,
+      leaseUntil: new Date(now.getTime() + 50),
+    });
+    assert.ok(stored);
+    const github = new FakeGithubIssues();
+    const service = new IssueReportService({ issueReportRepo: repo, github });
+
+    assert.equal((await service.mirrorUnmirrored()).mirrored, 0);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal((await service.mirrorUnmirrored()).mirrored, 1);
+
+    assert.deepEqual(
+      github.calls.map((call) => call.title),
+      ["crashed mid-mirror"],
+    );
+  });
+
+  it("sweeps on start, and dispose waits for the running sweep", async () => {
+    await seedExpired({ title: "left by a previous run" });
+    const github = new FakeGithubIssues();
+    github.delayMs = 20;
+    const service = new IssueReportService({ issueReportRepo: repo, github });
+
+    service.start();
+    await service.dispose();
+
+    assert.deepEqual(
+      github.calls.map((call) => call.title),
+      ["left by a previous run"],
+    );
+  });
+
   it("stops the sweep at the first failure and releases that report for the next start", async () => {
     const id = await seedExpired({ title: "first" });
     await seedExpired({ title: "second" });
