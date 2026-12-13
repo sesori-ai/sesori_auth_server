@@ -295,11 +295,27 @@ for the sweep, which runs at server start and then every 10 minutes. The request
 lease (`mirrorClaimedUntil`), so two instances never open the same issue. If GitHub creates the issue but storing its
 number fails, a later sweep opens a second one; that is accepted. The description and excerpt are never logged.
 
-An account-deletion request must also delete the user's reports:
+An account-deletion request must also delete the user's reports, in this order. The MongoDB documents are the only
+link from the account to its GitHub issues, so delete them last:
 
-```js
-db.issueReports.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-```
+1. Collect the user's report ids and issue numbers:
+
+   ```js
+   db.issueReports.find(
+     { userId: ObjectId("<verified Mongo account id>") },
+     { _id: 1, githubIssueNumber: 1 },
+   )
+   ```
+
+2. Delete each matching issue in the private repo (`gh issue delete <number> --repo <ISSUE_REPORTS_GITHUB_REPO>`), or
+   verify it is already gone. Then search the repo for every report id
+   (`gh search issues "<report id>" --repo <ISSUE_REPORTS_GITHUB_REPO>`) and delete any hits too: a mirror whose number
+   was never stored, or a second issue a later sweep opened.
+3. Then delete the MongoDB documents:
+
+   ```js
+   db.issueReports.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
+   ```
 
 ### Notifications
 

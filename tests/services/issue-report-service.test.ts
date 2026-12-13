@@ -137,6 +137,32 @@ describe("IssueReportService mirroring", () => {
     );
   });
 
+  it("after dispose, finishes only the mirror in flight and leaves queued reports unclaimed", async () => {
+    await seedExpired({ title: "in flight" });
+    const queuedId = await seedExpired({ title: "queued" });
+    const github = new FakeGithubIssues();
+    let release = (): void => {};
+    github.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const service = new IssueReportService({ issueReportRepo: repo, github });
+
+    service.start();
+    await waitFor(() => github.started === 1);
+    const disposed = service.dispose();
+    release();
+    await disposed;
+
+    assert.deepEqual(
+      github.calls.map((call) => call.title),
+      ["in flight"],
+    );
+    const queued = await reports().findOne({ _id: new ObjectId(queuedId) });
+    assert.ok(queued);
+    assert.equal(queued.githubIssueNumber, null);
+    assert.ok(queued.mirrorClaimedUntil < new Date());
+  });
+
   it("stops the sweep at the first failure and releases that report for the next start", async () => {
     const id = await seedExpired({ title: "first" });
     await seedExpired({ title: "second" });

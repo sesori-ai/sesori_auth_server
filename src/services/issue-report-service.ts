@@ -94,11 +94,17 @@ export class IssueReportService {
    * Mirrors every unmirrored report whose lease has expired. Each lease is
    * taken atomically first, so neither a second instance's sweep nor a request
    * still mirroring inline opens the same issue. Stops at the first failure:
-   * GitHub is likely down, and the next sweep tries again.
+   * GitHub is likely down, and the next sweep tries again. After dispose(),
+   * only the attempt in flight finishes; queued reports stay unclaimed for the
+   * next process, keeping shutdown within its deadline.
    */
   async mirrorUnmirrored(): Promise<{ mirrored: number }> {
     let mirrored = 0;
     for (;;) {
+      if (this.#disposed) {
+        return { mirrored };
+      }
+
       const now = new Date();
       const stored = await this.#repo.claimNextUnmirrored({
         now,
