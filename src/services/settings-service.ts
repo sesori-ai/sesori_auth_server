@@ -10,7 +10,7 @@ import type { SettingsConfigurationRepository } from "../repositories/settings-c
 function toView(deviceId: string, document: SettingsConfiguration | null): SettingsConfigurationView {
   return {
     deviceId,
-    notifications: resolveNotificationSettings(document?.notifications),
+    notifications: { ...resolveNotificationSettings(document?.notifications), sessionMessage: false },
     updatedAt: document?.updatedAt ? document.updatedAt.toISOString() : null,
   };
 }

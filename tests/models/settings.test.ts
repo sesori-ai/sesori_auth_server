@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { ObjectId } from "mongodb";
 import { settingsConfigurationSchema } from "../../src/models/documents.js";
 import {
+  InboxThreshold,
   NOTIFICATION_SETTINGS_DEFAULTS,
   deviceIdSchema,
   notificationSettingsPatchSchema,
@@ -35,24 +36,43 @@ describe("resolveNotificationSettings", () => {
 
   it("overlays only the stored toggles over the defaults", () => {
     assert.deepEqual(resolveNotificationSettings({ aiInteraction: false }), {
+      ...NOTIFICATION_SETTINGS_DEFAULTS,
       aiInteraction: false,
-      sessionMessage: true,
-      connectionStatus: true,
-      systemUpdate: true,
     });
   });
 
   it("drops retired stored toggles from the resolved response", () => {
-    assert.deepEqual(resolveNotificationSettings({ aiInteraction: false, retiredToggle: true }), {
-      aiInteraction: false,
-      sessionMessage: true,
-      connectionStatus: true,
-      systemUpdate: true,
+    assert.deepEqual(
+      resolveNotificationSettings({ aiInteraction: false, sessionMessage: false, retiredToggle: true }),
+      {
+        ...NOTIFICATION_SETTINGS_DEFAULTS,
+        aiInteraction: false,
+      },
+    );
+  });
+
+  it("defaults the inbox threshold to high and the agent toggles to on", () => {
+    assert.equal(NOTIFICATION_SETTINGS_DEFAULTS.inboxThreshold, InboxThreshold.High);
+    assert.equal(NOTIFICATION_SETTINGS_DEFAULTS.agentRequested, true);
+    assert.equal(NOTIFICATION_SETTINGS_DEFAULTS.agentUrgent, true);
+  });
+
+  it("falls back per key to the default for an invalid stored value", () => {
+    assert.deepEqual(resolveNotificationSettings({ inboxThreshold: "bogus", systemUpdate: "no", agentUrgent: false }), {
+      ...NOTIFICATION_SETTINGS_DEFAULTS,
+      agentUrgent: false,
     });
   });
 
-  it("honours a fully-stored set of toggles", () => {
-    const allOff = { aiInteraction: false, sessionMessage: false, connectionStatus: false, systemUpdate: false };
+  it("honours a fully-stored set of settings", () => {
+    const allOff = {
+      aiInteraction: false,
+      connectionStatus: false,
+      systemUpdate: false,
+      agentRequested: false,
+      agentUrgent: false,
+      inboxThreshold: InboxThreshold.Off,
+    };
     assert.deepEqual(resolveNotificationSettings(allOff), allOff);
   });
 
@@ -99,6 +119,12 @@ describe("notificationSettingsPatchSchema", () => {
 describe("updateSettingsBodySchema", () => {
   it("accepts a partial notifications patch", () => {
     assert.equal(updateSettingsBodySchema.safeParse({ notifications: { systemUpdate: false } }).success, true);
+  });
+
+  it("accepts the retired sessionMessage toggle and drops it from the parsed patch", () => {
+    const result = updateSettingsBodySchema.safeParse({ notifications: { sessionMessage: false, agentUrgent: false } });
+    assert.equal(result.success, true);
+    assert.deepEqual(result.data, { notifications: { agentUrgent: false } });
   });
 
   it("rejects a body that changes nothing", () => {

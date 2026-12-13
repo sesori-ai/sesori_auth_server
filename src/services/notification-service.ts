@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Messaging, Message } from "firebase-admin/messaging";
-import { DeviceTokenKind } from "../models/device.js";
-import { NOTIFICATION_CATEGORY_SETTING_KEYS, NotificationCategory } from "../models/notification.js";
+import { DeviceTokenKind, NotificationPermission } from "../models/device.js";
+import {
+  NOTIFICATION_CATEGORY_TOGGLES,
+  SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES,
+  type InboxPriority,
+  NotificationCategory,
+  NotificationSendOutcome,
+  inboxThresholdAllows,
+} from "../models/notification.js";
 import { NOTIFICATION_SETTINGS_DEFAULTS, type NotificationSettings } from "../models/settings.js";
 import type { DeviceToken } from "../models/documents.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
@@ -25,6 +32,42 @@ function messageTarget(deviceToken: DeviceToken): { fid: string } | { token: str
   return { token: deviceToken.token };
 }
 
+// A device whose app has not registered for this long most likely sits unused.
+const INACTIVE_DEVICE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+function deliveryAllowedBySettings(params: { settings: NotificationSettings; payload: NotificationPayload }): boolean {
+  const { settings, payload } = params;
+  if (payload.category === NotificationCategory.SesoriInbox) {
+    return inboxThresholdAllows({ threshold: settings.inboxThreshold, priority: payload.priority });
+  }
+
+  if (payload.category === NotificationCategory.SessionMessage) {
+    return false;
+  }
+
+  return settings[NOTIFICATION_CATEGORY_TOGGLES[payload.category]];
+}
+
+// Called only with the rows FCM accepted. A denied permission is still sent
+// to, because the stored state can be stale when the user flips it in OS
+// settings without opening the app. `sent` needs one accepting device that is
+// both not denied and seen recently; a denied fresh device plus a permitted
+// stale one is inactive_devices.
+function acceptedOutcome(params: { acceptedTokens: DeviceToken[]; now: Date }): NotificationSendOutcome {
+  const { acceptedTokens, now } = params;
+  const isDenied = (token: DeviceToken) => token.notificationPermission === NotificationPermission.Denied;
+  if (acceptedTokens.every(isDenied)) {
+    return NotificationSendOutcome.PermissionDenied;
+  }
+
+  const isRecent = (token: DeviceToken) => now.getTime() - token.updatedAt.getTime() <= INACTIVE_DEVICE_AFTER_MS;
+  if (acceptedTokens.some((token) => !isDenied(token) && isRecent(token))) {
+    return NotificationSendOutcome.Sent;
+  }
+
+  return NotificationSendOutcome.InactiveDevices;
+}
+
 export interface NotificationData {
   category: string;
   eventType?: string | null;
@@ -32,6 +75,7 @@ export interface NotificationData {
   projectId?: string | null;
   bridgeId?: string | null;
   taskId?: string | null;
+  agentId?: string | null;
 }
 
 interface BaseNotificationPayload {
@@ -39,6 +83,11 @@ interface BaseNotificationPayload {
   body: string;
   collapseKey?: string | null;
   data?: NotificationData | null;
+}
+
+export interface InboxNotificationPayload extends BaseNotificationPayload {
+  category: NotificationCategory.SesoriInbox;
+  priority: InboxPriority;
 }
 
 export interface ConnectionStatusNotificationPayload extends BaseNotificationPayload {
@@ -51,10 +100,11 @@ export interface ConnectionStatusNotificationPayload extends BaseNotificationPay
 }
 
 export interface OtherNotificationPayload extends BaseNotificationPayload {
-  category: Exclude<NotificationCategory, NotificationCategory.ConnectionStatus>;
+  category: Exclude<NotificationCategory, NotificationCategory.ConnectionStatus | NotificationCategory.SesoriInbox>;
 }
 
-export type NotificationPayload = ConnectionStatusNotificationPayload | OtherNotificationPayload;
+export type NotificationPayload =
+  ConnectionStatusNotificationPayload | InboxNotificationPayload | OtherNotificationPayload;
 
 export interface NotificationSettingsResolver {
   resolveNotificationsByDevice(userId: string): Promise<Map<string, NotificationSettings>>;
@@ -63,6 +113,7 @@ export interface NotificationSettingsResolver {
 export interface NotificationDeliveryResult {
   devicesNotified: number;
   retryableFailures: number;
+  outcome: NotificationSendOutcome;
 }
 
 export class NotificationService {
@@ -80,25 +131,27 @@ export class NotificationService {
     this.#settingsResolver = settingsResolver;
   }
 
-  // A token with no deviceId predates per-device settings and cannot be matched
-  // to a stored preference, so it keeps delivering rather than going silent.
-  async #selectOptedInTokens(userId: string, tokens: DeviceToken[], category: NotificationCategory) {
-    // Until clients send deviceId, every token fails open, so the settings read
-    // cannot change the outcome and is skipped on the whole push path.
+  // A token with no deviceId predates per-device settings and an unreadable
+  // preference is not proof of an opt-out, so both keep delivering. Only legacy
+  // categories reach those cases with tokens: sendToUser drops tokens without a
+  // deviceId for SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES, and for those a
+  // failed settings read sends nothing (null).
+  async #selectOptedInTokens(
+    userId: string,
+    tokens: DeviceToken[],
+    payload: NotificationPayload,
+  ): Promise<DeviceToken[] | null> {
+    // With no deviceId anywhere, the settings read cannot change the outcome.
     if (!tokens.some((deviceToken) => deviceToken.deviceId)) {
       return tokens;
     }
-
-    const settingKey = NOTIFICATION_CATEGORY_SETTING_KEYS[category];
 
     let settingsByDevice: Map<string, NotificationSettings>;
     try {
       settingsByDevice = await this.#settingsResolver.resolveNotificationsByDevice(userId);
     } catch (error) {
-      // Same rule as an unmatched token: an unreadable preference is not proof
-      // of an opt-out, and muting every device is worse than over-delivering.
-      console.warn("Failed to read notification settings; delivering unfiltered", { userId, error });
-      return tokens;
+      console.warn("Failed to read notification settings", { userId, category: payload.category, error });
+      return SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category) ? null : tokens;
     }
 
     return tokens.filter((deviceToken) => {
@@ -107,7 +160,7 @@ export class NotificationService {
       }
 
       const settings = settingsByDevice.get(deviceToken.deviceId) ?? NOTIFICATION_SETTINGS_DEFAULTS;
-      return settings[settingKey];
+      return deliveryAllowedBySettings({ settings, payload });
     });
   }
 
@@ -121,18 +174,33 @@ export class NotificationService {
     abortSignal?: AbortSignal,
   ): Promise<NotificationDeliveryResult> {
     abortSignal?.throwIfAborted();
+    // Retired category: older bridges still send it, and the answer says it is off.
+    if (payload.category === NotificationCategory.SessionMessage) {
+      return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.TurnedOff };
+    }
+
     if (!this.#messaging) {
-      return { devicesNotified: 0, retryableFailures: 0 };
+      return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.PushError };
     }
 
-    const tokens = await this.#deviceTokenRepo.findByUserId(userId);
+    const userTokens = await this.#deviceTokenRepo.findByUserId(userId);
     abortSignal?.throwIfAborted();
+    // Settings-required categories reach only devices that send a deviceId
+    // (see AGENTS.md); a token without one cannot be matched to the device's
+    // settings, so for these categories it is not a device at all.
+    const tokens = SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category)
+      ? userTokens.filter((deviceToken) => deviceToken.deviceId)
+      : userTokens;
     if (tokens.length === 0) {
-      return { devicesNotified: 0, retryableFailures: 0 };
+      return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice };
     }
 
-    const optedInTokens = await this.#selectOptedInTokens(userId, tokens, payload.category);
+    const optedInTokens = await this.#selectOptedInTokens(userId, tokens, payload);
     abortSignal?.throwIfAborted();
+    if (optedInTokens === null) {
+      return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.PushError };
+    }
+
     // Observations may arrive during either lookup. Read their live exclusion
     // set after the final await before submitting messages to FCM.
     const deliverableTokens =
@@ -140,7 +208,7 @@ export class NotificationService {
         ? optedInTokens.filter((token) => !token.deviceId || !payload.excludedDeviceIds.has(token.deviceId))
         : optedInTokens;
     if (deliverableTokens.length === 0) {
-      return { devicesNotified: 0, retryableFailures: 0 };
+      return { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.TurnedOff };
     }
 
     // FCM data must be a flat Record<string, string>. Flatten NotificationData and filter nulls.
@@ -164,6 +232,9 @@ export class NotificationService {
       if (payload.data.taskId) {
         flatData["taskId"] = payload.data.taskId;
       }
+      if (payload.data.agentId) {
+        flatData["agentId"] = payload.data.agentId;
+      }
     }
 
     const trayKey = payload.category === NotificationCategory.ConnectionStatus ? payload.trayKey : payload.collapseKey;
@@ -186,9 +257,11 @@ export class NotificationService {
     abortSignal?.throwIfAborted();
 
     const staleTokens: string[] = [];
+    const acceptedTokens: DeviceToken[] = [];
     let retryableFailures = 0;
     response.responses.forEach((r, i) => {
       if (r.success) {
+        acceptedTokens.push(deliverableTokens[i]);
         return;
       }
 
@@ -208,6 +281,12 @@ export class NotificationService {
       abortSignal?.throwIfAborted();
     }
 
-    return { devicesNotified: response.successCount, retryableFailures };
+    const outcome =
+      acceptedTokens.length > 0
+        ? acceptedOutcome({ acceptedTokens, now: new Date() })
+        : staleTokens.length === tokens.length
+          ? NotificationSendOutcome.NoDevice
+          : NotificationSendOutcome.PushError;
+    return { devicesNotified: response.successCount, retryableFailures, outcome };
   }
 }

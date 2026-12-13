@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Messaging } from "firebase-admin/messaging";
-import { DeviceTokenKind } from "../../src/models/device.js";
-import { NotificationCategory } from "../../src/models/notification.js";
+import { DeviceTokenKind, NotificationPermission } from "../../src/models/device.js";
+import { NotificationCategory, NotificationSendOutcome } from "../../src/models/notification.js";
 import type { DeviceTokenRepository } from "../../src/repositories/device-token-repo.js";
 import {
   NotificationService,
@@ -18,7 +18,15 @@ const allowAllSettings: NotificationSettingsResolver = {
 
 type MockResponse = { success: boolean; error?: { code: string } };
 // kind is optional so a row written before the backfill can be modelled.
-type MockToken = { userId: string; token: string; kind?: DeviceTokenKind; platform: string };
+type MockToken = {
+  userId: string;
+  token: string;
+  kind?: DeviceTokenKind;
+  platform: string;
+  deviceId?: string;
+  notificationPermission?: NotificationPermission;
+  updatedAt?: Date;
+};
 
 function createMockMessaging(responses: MockResponse[]) {
   const calls: unknown[][] = [];
@@ -44,7 +52,8 @@ function createMockDeviceTokenRepo(tokens: MockToken[]) {
   let stored = [...tokens];
 
   const repo = {
-    findByUserId: async (userId: string) => stored.filter((t) => t.userId === userId),
+    findByUserId: async (userId: string) =>
+      stored.filter((t) => t.userId === userId).map((t) => ({ updatedAt: new Date(), ...t })),
     deleteByTokens: async (tokensToDelete: string[]) => {
       stored = stored.filter((t) => !tokensToDelete.includes(t.token));
     },
@@ -57,12 +66,12 @@ function createMockDeviceTokenRepo(tokens: MockToken[]) {
 }
 
 const payload: NotificationPayload = {
-  category: NotificationCategory.SessionMessage,
+  category: NotificationCategory.AiInteraction,
   title: "New update",
   body: "You have a new message",
   collapseKey: "updates-collapse",
   data: {
-    category: "session_message",
+    category: "ai_interaction",
     eventType: "agent_turn_completed",
     sessionId: "session-123",
     projectId: "/Users/alexandrudochioiu/sesori-ai/sesori_apps_monorepo",
@@ -88,7 +97,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 2, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 2, retryableFailures: 0, outcome: NotificationSendOutcome.Sent });
     assert.equal(messaging.calls.length, 1);
     assert.equal(messaging.calls[0]?.length, 2);
 
@@ -109,7 +118,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 3, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 3, retryableFailures: 0, outcome: NotificationSendOutcome.Sent });
     assert.equal(messaging.calls.length, 1);
     const targets = (messaging.calls[0] ?? []).map((message) => {
       const { token, fid } = message as { token?: string; fid?: string };
@@ -140,7 +149,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 2, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 2, retryableFailures: 0, outcome: NotificationSendOutcome.Sent });
     assert.deepEqual(
       tokenRepo.getStoredTokens().map((t) => t.token),
       ["token-live", "fid-live"],
@@ -156,7 +165,7 @@ describe("NotificationService", () => {
 
     const firstMessage = messaging.calls[0]?.[0] as { data?: Record<string, string> };
     assert.deepEqual(firstMessage.data, {
-      category: "session_message",
+      category: "ai_interaction",
       eventType: "agent_turn_completed",
       sessionId: "session-123",
       projectId: "/Users/alexandrudochioiu/sesori-ai/sesori_apps_monorepo",
@@ -170,12 +179,12 @@ describe("NotificationService", () => {
 
     await service.sendToUser("user-1", {
       ...payload,
-      data: { category: "session_message", sessionId: "session-123", bridgeId: "br_bridge0001" },
+      data: { category: "ai_interaction", sessionId: "session-123", bridgeId: "br_bridge0001" },
     });
 
     const firstMessage = messaging.calls[0]?.[0] as { data?: Record<string, string> };
     assert.deepEqual(firstMessage.data, {
-      category: "session_message",
+      category: "ai_interaction",
       sessionId: "session-123",
       bridgeId: "br_bridge0001",
     });
@@ -189,7 +198,7 @@ describe("NotificationService", () => {
     await service.sendToUser("user-1", {
       ...payload,
       data: {
-        category: "session_message",
+        category: "ai_interaction",
         eventType: "scheduled_task_run_failed",
         bridgeId: "br_bridge0001",
         taskId: "task-123",
@@ -198,7 +207,7 @@ describe("NotificationService", () => {
 
     const firstMessage = messaging.calls[0]?.[0] as { data?: Record<string, string> };
     assert.deepEqual(firstMessage.data, {
-      category: "session_message",
+      category: "ai_interaction",
       eventType: "scheduled_task_run_failed",
       bridgeId: "br_bridge0001",
       taskId: "task-123",
@@ -266,7 +275,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice });
     assert.equal(messaging.calls.length, 0);
   });
 
@@ -283,7 +292,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 1, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 1, retryableFailures: 0, outcome: NotificationSendOutcome.Sent });
     assert.deepEqual(
       tokenRepo.getStoredTokens().map((t) => t.token),
       ["token-live"],
@@ -303,7 +312,7 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice });
     assert.deepEqual(tokenRepo.getStoredTokens(), []);
   });
 
@@ -355,7 +364,7 @@ describe("NotificationService", () => {
 
     try {
       const result = await service.sendToUser("user-1", payload);
-      assert.deepEqual(result, { devicesNotified: 1, retryableFailures: 1 });
+      assert.deepEqual(result, { devicesNotified: 1, retryableFailures: 1, outcome: NotificationSendOutcome.Sent });
     } finally {
       console.warn = originalWarn;
     }
@@ -379,6 +388,102 @@ describe("NotificationService", () => {
 
     const result = await service.sendToUser("user-1", payload);
 
-    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.PushError });
+  });
+
+  describe("send outcome", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const recent = new Date();
+    const stale = new Date(Date.now() - 31 * DAY_MS);
+
+    async function outcomeFor(tokens: MockToken[], responses?: MockResponse[]) {
+      const tokenRepo = createMockDeviceTokenRepo(tokens);
+      const messaging = createMockMessaging(responses ?? tokens.map(() => ({ success: true })));
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
+      return (await service.sendToUser("user-1", payload)).outcome;
+    }
+
+    it("answers permission_denied when every accepting device has permission denied", async () => {
+      const outcome = await outcomeFor([
+        { userId: "user-1", token: "a", platform: "ios", notificationPermission: NotificationPermission.Denied },
+        { userId: "user-1", token: "b", platform: "ios", notificationPermission: NotificationPermission.Denied },
+      ]);
+      assert.equal(outcome, NotificationSendOutcome.PermissionDenied);
+    });
+
+    it("answers inactive_devices when every accepting device was last seen over 30 days ago", async () => {
+      const outcome = await outcomeFor([{ userId: "user-1", token: "a", platform: "ios", updatedAt: stale }]);
+      assert.equal(outcome, NotificationSendOutcome.InactiveDevices);
+    });
+
+    it("answers inactive_devices for a fresh denied device plus a stale permitted one", async () => {
+      const outcome = await outcomeFor([
+        {
+          userId: "user-1",
+          token: "fresh-denied",
+          platform: "ios",
+          notificationPermission: NotificationPermission.Denied,
+          updatedAt: recent,
+        },
+        {
+          userId: "user-1",
+          token: "stale-granted",
+          platform: "android",
+          notificationPermission: NotificationPermission.Granted,
+          updatedAt: stale,
+        },
+      ]);
+      assert.equal(outcome, NotificationSendOutcome.InactiveDevices);
+    });
+
+    it("answers sent when one accepting device is permitted and recent", async () => {
+      const outcome = await outcomeFor([
+        { userId: "user-1", token: "denied", platform: "ios", notificationPermission: NotificationPermission.Denied },
+        { userId: "user-1", token: "unknown", platform: "android", updatedAt: recent },
+      ]);
+      assert.equal(outcome, NotificationSendOutcome.Sent);
+    });
+
+    it("judges only the devices FCM accepted", async () => {
+      const outcome = await outcomeFor(
+        [
+          { userId: "user-1", token: "rejected-recent", platform: "ios", updatedAt: recent },
+          { userId: "user-1", token: "accepted-stale", platform: "ios", updatedAt: stale },
+        ],
+        [{ success: false, error: { code: "messaging/internal-error" } }, { success: true }],
+      );
+      assert.equal(outcome, NotificationSendOutcome.InactiveDevices);
+    });
+
+    it("answers push_error when FCM accepts none and live rows remain", async () => {
+      const outcome = await outcomeFor(
+        [
+          { userId: "user-1", token: "a", platform: "ios" },
+          { userId: "user-1", token: "b", platform: "ios" },
+        ],
+        [
+          { success: false, error: { code: "messaging/internal-error" } },
+          { success: false, error: { code: "messaging/registration-token-not-registered" } },
+        ],
+      );
+      assert.equal(outcome, NotificationSendOutcome.PushError);
+    });
+  });
+
+  it("flattens agentId into FCM data payload", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "ios", deviceId: "550e8400-e29b-41d4-a716-446655440000" },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
+
+    await service.sendToUser("user-1", {
+      ...payload,
+      category: NotificationCategory.AgentRequested,
+      data: { category: "agent_requested", eventType: "agent_notification", agentId: "agent-7" },
+    });
+
+    const message = messaging.calls[0]?.[0] as { data?: Record<string, string> };
+    assert.equal(message.data?.agentId, "agent-7");
   });
 });

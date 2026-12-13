@@ -10,8 +10,13 @@ import {
   bridgeIdSchema,
   bridgePlatformSchema,
 } from "./bridge.js";
-import { DeviceTokenKind, devicePlatformSchema } from "./device.js";
-import { CLIENT_SENDABLE_NOTIFICATION_CATEGORIES } from "./notification.js";
+import { DeviceTokenKind, devicePlatformSchema, notificationPermissionSchema } from "./device.js";
+import {
+  CLIENT_SENDABLE_NOTIFICATION_CATEGORIES,
+  InboxPriority,
+  NotificationCategory,
+  NotificationSendOutcome,
+} from "./notification.js";
 import { deviceIdSchema } from "./settings.js";
 import type { ProjectGlossaryScope } from "./voice.js";
 import type { AccountStatus } from "../types/account.js";
@@ -256,15 +261,18 @@ export const registerTokenBodySchema = z
     // Optional during rollout: clients that predate per-device notification
     // settings keep registering without it and stay unfiltered.
     deviceId: deviceIdSchema.optional(),
+    // The app's OS notification permission. Optional: apps before
+    // notifications-rework never send it, and absent is stored as unknown.
+    notificationPermission: notificationPermissionSchema.optional(),
   })
   .transform((body, ctx) => {
-    const { token, fid, platform, deviceId } = body;
+    const { token, fid, platform, deviceId, notificationPermission } = body;
     if (token !== undefined && fid === undefined) {
-      return { kind: DeviceTokenKind.RegistrationToken, token, platform, deviceId };
+      return { kind: DeviceTokenKind.RegistrationToken, token, platform, deviceId, notificationPermission };
     }
 
     if (fid !== undefined && token === undefined) {
-      return { kind: DeviceTokenKind.InstallationId, token: fid, platform, deviceId };
+      return { kind: DeviceTokenKind.InstallationId, token: fid, platform, deviceId, notificationPermission };
     }
 
     ctx.addIssue({ code: "custom", message: "Provide exactly one of token or fid" });
@@ -300,16 +308,46 @@ export const notificationDataSchema = z.object({
   bridgeId: bridgeIdSchema.nullable().optional(),
   // The scheduled task a push is about, so tapping it opens that task.
   taskId: z.string().nullable().optional(),
+  // The agent that sent an agent notification, so tapping it opens that
+  // agent's page. Absent when Sesori itself sent it.
+  agentId: z.string().nullable().optional(),
 });
 
-export const sendNotificationBodySchema = z.object({
-  category: z.enum(CLIENT_SENDABLE_NOTIFICATION_CATEGORIES),
+const sendNotificationBaseSchema = z.object({
   title: z.string().min(1).max(200),
   body: z.string().min(1).max(500),
   collapseKey: z.string().nullable(),
   data: notificationDataSchema.nullable().optional(),
 });
+
+// `priority` is a validated top-level field, never read from the free-string
+// `data`: it is required for sesori_inbox, which filters on it, and rejected
+// for every other category unless null.
+export const sendNotificationBodySchema = z.discriminatedUnion("category", [
+  sendNotificationBaseSchema.extend({
+    category: z.literal(NotificationCategory.SesoriInbox),
+    priority: z.enum(InboxPriority),
+  }),
+  sendNotificationBaseSchema.extend({
+    category: z.enum(
+      CLIENT_SENDABLE_NOTIFICATION_CATEGORIES.filter(
+        (category): category is Exclude<typeof category, NotificationCategory.SesoriInbox> =>
+          category !== NotificationCategory.SesoriInbox,
+      ),
+    ),
+    // Null as well as absent, since a Dart client may serialize unset fields as null.
+    priority: z.null().optional(),
+  }),
+]);
 export type SendNotificationBody = z.infer<typeof sendNotificationBodySchema>;
+
+// `ok` and `devicesNotified` predate `outcome`; older bridges ignore the body.
+export const sendNotificationReplySchema = z.strictObject({
+  ok: z.literal(true),
+  devicesNotified: z.number().int().nonnegative(),
+  outcome: z.enum(NotificationSendOutcome),
+});
+export type SendNotificationReply = z.infer<typeof sendNotificationReplySchema>;
 
 const bridgeStatusBaseSchema = z.object({
   userId: z.string().min(1),
