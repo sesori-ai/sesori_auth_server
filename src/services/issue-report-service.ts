@@ -1,0 +1,137 @@
+import type { GithubIssueCreator } from "../clients/github-issues-client.js";
+import type { IssueReportVersions, SubmitIssueReportBody } from "../models/issue-report.js";
+import type { IssueReportRepository, MirrorableIssueReport } from "../repositories/issue-report-repo.js";
+
+// The request waits for the inline mirror, so keep it short; a miss is picked
+// up by the next startup sweep.
+const INLINE_MIRROR_TIMEOUT_MS = 5_000;
+const SWEEP_MIRROR_TIMEOUT_MS = 15_000;
+// The mirror lease, far longer than either timeout. A lease left by an
+// instance that died mid-mirror expires and the next sweep takes the report.
+const MIRROR_LEASE_MS = 5 * 60 * 1000;
+
+const NEEDS_TRIAGE_LABEL = "needs-triage";
+
+export type IssueReportSubmitResult = { duplicate: boolean };
+
+/**
+ * Stores issue reports and mirrors each to the private triage repository.
+ * The description and excerpt are never logged: they may hold pasted code or
+ * secrets. The issue never carries the account id or email.
+ */
+export class IssueReportService {
+  readonly #repo: IssueReportRepository;
+  readonly #github: GithubIssueCreator;
+
+  constructor(deps: { issueReportRepo: IssueReportRepository; github: GithubIssueCreator }) {
+    this.#repo = deps.issueReportRepo;
+    this.#github = deps.github;
+  }
+
+  async submit(args: { userId: string; report: SubmitIssueReportBody }): Promise<IssueReportSubmitResult> {
+    const now = new Date();
+    // Inserted holding the lease, so a sweep on another instance leaves it to us.
+    const stored = await this.#repo.insertLeased({
+      userId: args.userId,
+      report: args.report,
+      now,
+      leaseUntil: new Date(now.getTime() + MIRROR_LEASE_MS),
+    });
+    if (!stored) {
+      return { duplicate: true };
+    }
+
+    await this.#mirror({ stored, timeoutMs: INLINE_MIRROR_TIMEOUT_MS });
+    return { duplicate: false };
+  }
+
+  /**
+   * Mirrors every unmirrored report once, at startup. Each report's lease is
+   * taken atomically first, so neither a second instance's sweep nor a request
+   * still mirroring inline opens the same issue. Stops at the first failure: GitHub is likely down, and the next
+   * start tries again. Nothing retries in between.
+   */
+  async mirrorUnmirrored(): Promise<{ mirrored: number }> {
+    let mirrored = 0;
+    for (;;) {
+      const now = new Date();
+      const stored = await this.#repo.claimNextUnmirrored({
+        now,
+        leaseUntil: new Date(now.getTime() + MIRROR_LEASE_MS),
+      });
+      if (!stored) {
+        return { mirrored };
+      }
+
+      if (!(await this.#mirror({ stored, timeoutMs: SWEEP_MIRROR_TIMEOUT_MS }))) {
+        return { mirrored };
+      }
+
+      mirrored += 1;
+    }
+  }
+
+  async #mirror(args: { stored: MirrorableIssueReport; timeoutMs: number }): Promise<boolean> {
+    const { id, report } = args.stored;
+    try {
+      const { issueNumber } = await this.#github.createIssue({
+        title: report.title,
+        body: buildIssueBody({ id, report }),
+        labels: [NEEDS_TRIAGE_LABEL, `source:${report.source}`, `platform:${report.platform}`],
+        signal: AbortSignal.timeout(args.timeoutMs),
+      });
+      await this.#repo.markMirrored({ id, githubIssueNumber: issueNumber });
+      return true;
+    } catch (error) {
+      console.error(
+        `[IssueReports] Mirror failed for report ${id}:`,
+        error instanceof Error ? error.message : "unknown",
+      );
+      await this.#repo.releaseLease({ id });
+      return false;
+    }
+  }
+}
+
+export function buildIssueBody(args: { id: string; report: SubmitIssueReportBody }): string {
+  const { report } = args;
+  const sections = [
+    [
+      `**Report:** \`${args.id}\``,
+      `**Source:** ${report.source}`,
+      `**Platform:** ${report.platform}`,
+      `**Contact allowed:** ${report.contactAllowed ? "yes" : "no"}`,
+    ].join("\n"),
+    `### Description\n\n${report.description}`,
+  ];
+  if (report.versions) {
+    sections.push(`### Versions\n\n${formatVersions({ versions: report.versions })}`);
+  }
+
+  if (report.excerpt !== undefined) {
+    sections.push(`### Excerpt\n\n${fenced({ text: report.excerpt })}`);
+  }
+
+  return sections.join("\n\n");
+}
+
+function formatVersions(args: { versions: IssueReportVersions }): string {
+  const { appVersion, os, bridgeVersion, harness, harnessVersion } = args.versions;
+  const lines = [`- App: ${appVersion}`, `- OS: ${os}`];
+  if (bridgeVersion !== undefined) {
+    lines.push(`- Bridge: ${bridgeVersion}`);
+  }
+
+  if (harness !== undefined) {
+    lines.push(`- Harness: ${harnessVersion === undefined ? harness : `${harness} ${harnessVersion}`}`);
+  }
+
+  return lines.join("\n");
+}
+
+// A fence longer than any backtick run in the text, so the excerpt cannot close it.
+function fenced(args: { text: string }): string {
+  const longestRun = Math.max(0, ...(args.text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return `${fence}text\n${args.text}\n${fence}`;
+}

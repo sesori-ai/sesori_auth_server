@@ -10,6 +10,7 @@ import {
 import { ed25519PublicKeySchema } from "./key-directory.js";
 import { devicePlatformSchema, deviceTokenKindSchema, notificationPermissionSchema } from "./device.js";
 import { FeedbackIssue, FeedbackSource, feedbackPlatformSchema } from "./feedback.js";
+import { IssueReportSource, issueReportVersionsSchema } from "./issue-report.js";
 import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js";
 import {
   ProductAnalyticsEventName,
@@ -241,6 +242,30 @@ export const feedbackSchema = z.object({
 });
 
 export type Feedback = z.infer<typeof feedbackSchema>;
+
+// One document per accepted issue report. The description and excerpt may hold
+// pasted code or secrets, so they are never logged and are deleted with the
+// account. `githubIssueNumber` is null until the report is mirrored to the
+// private triage repo. `mirrorClaimedUntil` is the mirror lease shared by the
+// inline attempt and the startup sweep, so two instances never open the same
+// issue; an expired lease on an unmirrored report is free to take.
+export const issueReportSchema = z.object({
+  _id: z.instanceof(ObjectId),
+  userId: z.instanceof(ObjectId),
+  submissionId: z.string(),
+  title: z.string(),
+  description: z.string(),
+  source: z.enum(IssueReportSource),
+  platform: devicePlatformSchema,
+  contactAllowed: z.boolean(),
+  versions: issueReportVersionsSchema.optional(),
+  excerpt: z.string().optional(),
+  createdAt: z.date(),
+  githubIssueNumber: z.number().int().nullable(),
+  mirrorClaimedUntil: z.date(),
+});
+
+export type IssueReport = z.infer<typeof issueReportSchema>;
 
 // One accepted desktop product event, held until the daily export copies it.
 // `userKey` is a server-derived HMAC and is treated as personal data.

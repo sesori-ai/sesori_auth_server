@@ -259,6 +259,48 @@ db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
 db.deviceKeys.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
 ```
 
+### Issue reports
+
+User-approved issue reports from the apps, one document per report in the `issueReports` collection, each mirrored
+to a private GitHub repository for triage.
+
+| Method | Path             | Auth   | Description                                                                          |
+| ------ | ---------------- | ------ | ------------------------------------------------------------------------------------ |
+| `POST` | `/issue-reports` | Bearer | Store and mirror one report. `201 { "ok": true, "duplicate": false }`, or `200 { "ok": true, "duplicate": true }` for a resend |
+
+```json
+{
+  "submissionId": "todo_abc123",
+  "title": "Session list stays empty",
+  "description": "After reconnecting, the session list is empty.",
+  "source": "agent",
+  "platform": "macos",
+  "contactAllowed": true,
+  "versions": { "appVersion": "2.0.1", "os": "macOS 26.1", "bridgeVersion": "2.0.0", "harness": "codex", "harnessVersion": "0.9" },
+  "excerpt": "Optional error excerpt"
+}
+```
+
+`submissionId` (1–100), `title` (1–200) and `description` (1–8000) are trimmed. `source` is `settings` or `agent`;
+`platform` is `ios`, `android`, `macos`, `windows` or `linux`. `versions` and `excerpt` (1–16000, not trimmed) are
+present only when the user attached them; inside `versions`, `appVersion` and `os` are required. A resend with a
+`submissionId` this account already used is acknowledged as a duplicate with no new document or issue (unique index
+on `{ userId, submissionId }`). Limited to **10 reports per hour per account**, like `/feedback`.
+
+After the insert, the server opens an issue in `ISSUE_REPORTS_GITHUB_REPO` as a dedicated GitHub App
+(`ISSUE_REPORTS_GITHUB_APP_ID`, `ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY`, `ISSUE_REPORTS_GITHUB_INSTALLATION_ID`; all
+required) with labels `needs-triage`, `source:<source>`, `platform:<platform>`. The issue carries the report id and
+the submitted fields, never the account id or email. A failed mirror leaves the report with `githubIssueNumber: null`
+for the sweep that runs at the next server start; nothing retries in between. The request and the sweep share one
+lease (`mirrorClaimedUntil`), so two instances never open the same issue. If GitHub creates the issue but storing its
+number fails, a later sweep opens a second one; that is accepted. The description and excerpt are never logged.
+
+An account-deletion request must also delete the user's reports:
+
+```js
+db.issueReports.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
+```
+
 ### Notifications
 
 Push notifications are forwarded to Firebase Cloud Messaging. Every notification carries a `category`, and the server **drops it per device** when that device has switched the matching toggle off in `/auth/settings/:deviceId`.

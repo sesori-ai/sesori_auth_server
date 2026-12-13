@@ -68,6 +68,10 @@ docker run -d --name "$auth" --network "$network" -p 3001:3001 \
   -e GOOGLE_CLIENT_SECRET=ci-test \
   -e ALLOWED_REDIRECT_URIS=http://localhost:3000/callback \
   -e RELAY_URL=ws://localhost:8080 \
+  -e ISSUE_REPORTS_GITHUB_APP_ID=1 \
+  -e ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY=ci-test \
+  -e ISSUE_REPORTS_GITHUB_INSTALLATION_ID=2 \
+  -e ISSUE_REPORTS_GITHUB_REPO=sesori-ai/issue-reports \
   -e PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY="$analytics_key" \
   -e OPENAI_API_KEY=ci-test \
   -e ASYNC_TRANSCRIPTION_PROVIDER=openai \
