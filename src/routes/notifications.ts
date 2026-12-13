@@ -7,6 +7,7 @@ import {
   unregisterFidParamsSchema,
   type RegisterTokenBody,
   type SendNotificationBody,
+  type SendNotificationReply,
   type BridgeStatusBody,
   type UnregisterFidParams,
 } from "../models/api.js";
@@ -74,6 +75,7 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
         kind: bodyResult.data.kind,
         platform: bodyResult.data.platform,
         deviceId: bodyResult.data.deviceId,
+        notificationPermission: bodyResult.data.notificationPermission,
       });
       try {
         await activationService.recordAppSetup(userId);
@@ -110,7 +112,7 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
     },
   );
 
-  fastify.post<{ Body: SendNotificationBody; Reply: { ok: true; devicesNotified: number } }>(
+  fastify.post<{ Body: SendNotificationBody; Reply: SendNotificationReply }>(
     "/notifications/send",
     { preHandler: requireAuth },
     async (request) => {
@@ -121,7 +123,7 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
 
       const userId = getUserId(request);
       const result = await notificationService.sendToUser(userId, bodyResult.data);
-      return { ok: true, devicesNotified: result.devicesNotified };
+      return { ok: true, devicesNotified: result.devicesNotified, outcome: result.outcome };
     },
   );
 

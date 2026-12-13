@@ -22,3 +22,13 @@ export enum DeviceTokenKind {
 }
 
 export const deviceTokenKindSchema = z.enum(DeviceTokenKind);
+
+// The OS notification permission the app reported with its last registration.
+// Rows from apps that never report it read as Unknown.
+export enum NotificationPermission {
+  Granted = "granted",
+  Denied = "denied",
+  Unknown = "unknown",
+}
+
+export const notificationPermissionSchema = z.enum(NotificationPermission);

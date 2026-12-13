@@ -1,7 +1,7 @@
 import { Collection, ObjectId } from "mongodb";
 import { MongoDbAccessor } from "../db/mongo-db-accessor.js";
 import { InternalServerError } from "../lib/errors.js";
-import { DeviceTokenKind, type DevicePlatform } from "../models/device.js";
+import { DeviceTokenKind, NotificationPermission, type DevicePlatform } from "../models/device.js";
 import type { DeviceToken } from "../models/documents.js";
 import { MongoDbDatabase, AuthDbCollection } from "../types/mongo.js";
 
@@ -29,8 +29,9 @@ export class DeviceTokenRepository {
     kind: DeviceTokenKind;
     platform: DevicePlatform;
     deviceId?: string;
+    notificationPermission?: NotificationPermission;
   }): Promise<void> {
-    const { userId, token, kind, platform, deviceId } = params;
+    const { userId, token, kind, platform, deviceId, notificationPermission } = params;
     if (!ObjectId.isValid(userId)) {
       throw new InternalServerError({ debugMessage: "Invalid device token userId" });
     }
@@ -51,6 +52,7 @@ export class DeviceTokenRepository {
             // A client that omits deviceId must not erase a previously learned
             // one, but a new owner must not inherit the old owner's device.
             deviceId: deviceId ?? { $cond: [sameOwner, { $ifNull: ["$deviceId", null] }, null] },
+            notificationPermission: notificationPermission ?? NotificationPermission.Unknown,
             createdAt: {
               $cond: [sameOwner, { $ifNull: ["$createdAt", now] }, now],
             },

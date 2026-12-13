@@ -7,7 +7,7 @@ import {
   bridgePlatformSchema,
   bridgeStatusSchema,
 } from "./bridge.js";
-import { devicePlatformSchema, deviceTokenKindSchema } from "./device.js";
+import { devicePlatformSchema, deviceTokenKindSchema, notificationPermissionSchema } from "./device.js";
 import { FeedbackIssue, FeedbackSource, feedbackPlatformSchema } from "./feedback.js";
 import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js";
 import {
@@ -123,7 +123,12 @@ export const deviceTokenSchema = z.object({
   // Joins a push token to its settingsConfiguration document. Null for tokens
   // registered before clients started sending it; those deliver unfiltered.
   deviceId: deviceIdSchema.nullable().optional(),
+  // OS notification permission from the latest registration. Absent on rows
+  // written before apps reported it, which reads as unknown.
+  notificationPermission: notificationPermissionSchema.optional(),
   createdAt: z.date(),
+  // Stamped on every registration, which apps send at least once per launch,
+  // so it doubles as the device's last-seen time.
   updatedAt: z.date(),
 });
 

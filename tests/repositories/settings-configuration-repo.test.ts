@@ -1,6 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { InboxThreshold } from "../../src/models/settings.js";
 import { SettingsConfigurationRepository } from "../../src/repositories/settings-configuration-repo.js";
 import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
@@ -71,9 +72,9 @@ describe("SettingsConfigurationRepository", () => {
     const deviceId = randomUUID();
 
     await repo.upsert(user.userId, deviceId, { notifications: { aiInteraction: false } });
-    const merged = await repo.upsert(user.userId, deviceId, { notifications: { sessionMessage: false } });
+    const merged = await repo.upsert(user.userId, deviceId, { notifications: { inboxThreshold: InboxThreshold.Off } });
 
-    assert.deepEqual(merged.notifications, { aiInteraction: false, sessionMessage: false });
+    assert.deepEqual(merged.notifications, { aiInteraction: false, inboxThreshold: InboxThreshold.Off });
   });
 
   it("deleteAllForUser removes every device the account registered", async () => {
@@ -84,7 +85,7 @@ describe("SettingsConfigurationRepository", () => {
 
     await repo.upsert(owner.userId, randomUUID(), { notifications: { aiInteraction: false } });
     await repo.upsert(owner.userId, randomUUID(), { notifications: { systemUpdate: false } });
-    await repo.upsert(owner.userId, sharedDeviceId, { notifications: { sessionMessage: false } });
+    await repo.upsert(owner.userId, sharedDeviceId, { notifications: { systemUpdate: false } });
     await repo.upsert(other.userId, sharedDeviceId, { notifications: { aiInteraction: false } });
 
     await repo.deleteAllForUser(owner.userId);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
-import { DevicePlatform, DeviceTokenKind } from "../../src/models/device.js";
+import { DevicePlatform, DeviceTokenKind, NotificationPermission } from "../../src/models/device.js";
+import { NotificationSendOutcome } from "../../src/models/notification.js";
 import { ActivationStateRepository } from "../../src/repositories/activation-state-repo.js";
 import { DeviceTokenRepository } from "../../src/repositories/device-token-repo.js";
 import { ActivationService } from "../../src/services/activation-service.js";
@@ -28,6 +29,14 @@ function hasProjectId(payload: unknown): payload is { data: { projectId: string 
   return typeof data === "object" && data !== null && "projectId" in data && typeof data.projectId === "string";
 }
 
+function hasAgentId(payload: unknown, agentId: string): boolean {
+  if (typeof payload !== "object" || payload === null || !("data" in payload)) {
+    return false;
+  }
+  const data = payload.data;
+  return typeof data === "object" && data !== null && "agentId" in data && data.agentId === agentId;
+}
+
 describe("Notification routes", () => {
   let ctx: TestContext;
   let deviceTokenRepo: DeviceTokenRepository;
@@ -38,7 +47,7 @@ describe("Notification routes", () => {
   const notificationServiceMock = {
     sendToUser: async (userId: string, payload: unknown) => {
       sendCalls.push({ userId, payload });
-      return { devicesNotified: 2 };
+      return { devicesNotified: 2, retryableFailures: 0, outcome: NotificationSendOutcome.Sent };
     },
   } as unknown as NotificationService;
 
@@ -267,6 +276,37 @@ describe("Notification routes", () => {
       assert.ok((await activationStateRepo.findByUserId(user.userId))?.mobileSetupAt);
     });
 
+    it("POST /notifications/register-token stores the reported notification permission", async () => {
+      const user = await ctx.createUser();
+
+      await register(user.accessToken, {
+        fid: "fid-denied",
+        platform: "ios",
+        deviceId: deviceA,
+        notificationPermission: "denied",
+      });
+      await register(user.accessToken, { token: "token-silent", platform: "android" });
+
+      const permissions = new Map(
+        (await deviceTokenRepo.findByUserId(user.userId)).map((row) => [row.token, row.notificationPermission]),
+      );
+      assert.deepEqual(
+        permissions,
+        new Map([
+          ["fid-denied", NotificationPermission.Denied],
+          ["token-silent", NotificationPermission.Unknown],
+        ]),
+      );
+
+      const invalid = await register(user.accessToken, {
+        fid: "fid-x",
+        platform: "ios",
+        deviceId: deviceA,
+        notificationPermission: "provisional",
+      });
+      assert.equal(invalid.statusCode, 400);
+    });
+
     it("POST /notifications/register-token still stores a token with kind token", async () => {
       const user = await ctx.createUser();
 
@@ -418,7 +458,7 @@ describe("Notification routes", () => {
     });
 
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.json(), { ok: true, devicesNotified: 2 });
+    assert.deepEqual(res.json(), { ok: true, devicesNotified: 2, outcome: "sent" });
     assert.equal(sendCalls.length, 1);
     assert.equal(sendCalls[0]?.userId, user.userId);
     assert.ok(hasProjectId(sendCalls[0]?.payload));
@@ -507,6 +547,55 @@ describe("Notification routes", () => {
     });
 
     assert.equal(res.statusCode, 400);
+  });
+
+  describe("send body by category", () => {
+    async function send(payload: Record<string, unknown>) {
+      const user = await ctx.createUser();
+      return ctx.app.inject({
+        method: "POST",
+        url: "/notifications/send",
+        headers: { authorization: `Bearer ${user.accessToken}`, "content-type": "application/json" },
+        payload: JSON.stringify({ title: "Title", body: "Body", collapseKey: null, ...payload }),
+      });
+    }
+
+    it("accepts a sesori_inbox push with a priority and passes it on", async () => {
+      sendCalls.length = 0;
+      const res = await send({ category: "sesori_inbox", priority: "whenever" });
+
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(sendCalls[0]?.payload, {
+        category: "sesori_inbox",
+        priority: "whenever",
+        title: "Title",
+        body: "Body",
+        collapseKey: null,
+      });
+    });
+
+    it("rejects a sesori_inbox push without a valid priority", async () => {
+      assert.equal((await send({ category: "sesori_inbox" })).statusCode, 400);
+      assert.equal((await send({ category: "sesori_inbox", priority: "later" })).statusCode, 400);
+    });
+
+    it("rejects a priority on any other category", async () => {
+      assert.equal((await send({ category: "agent_urgent", priority: "urgent" })).statusCode, 400);
+    });
+
+    it("accepts both agent categories with an agentId in data", async () => {
+      for (const category of ["agent_requested", "agent_urgent"]) {
+        sendCalls.length = 0;
+        const res = await send({ category, data: { category, eventType: "agent_notification", agentId: "agent-7" } });
+
+        assert.equal(res.statusCode, 200, category);
+        assert.ok(hasAgentId(sendCalls[0]?.payload, "agent-7"));
+      }
+    });
+
+    it("still accepts the retired session_message category from older bridges", async () => {
+      assert.equal((await send({ category: "session_message" })).statusCode, 200);
+    });
   });
 
   it("POST /notifications/send returns 401 without auth", async () => {

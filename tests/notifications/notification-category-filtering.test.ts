@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Messaging } from "firebase-admin/messaging";
-import { NotificationCategory } from "../../src/models/notification.js";
-import { NOTIFICATION_SETTINGS_DEFAULTS, type NotificationSettings } from "../../src/models/settings.js";
+import { InboxPriority, NotificationCategory, NotificationSendOutcome } from "../../src/models/notification.js";
+import {
+  InboxThreshold,
+  NOTIFICATION_SETTINGS_DEFAULTS,
+  type NotificationSettings,
+} from "../../src/models/settings.js";
 import type { DeviceTokenRepository } from "../../src/repositories/device-token-repo.js";
 import {
   NotificationService,
@@ -44,7 +48,8 @@ function createMockDeviceTokenRepo(tokens: MockToken[]) {
   let stored = [...tokens];
 
   const repo = {
-    findByUserId: async (userId: string) => stored.filter((t) => t.userId === userId),
+    findByUserId: async (userId: string) =>
+      stored.filter((t) => t.userId === userId).map((t) => ({ updatedAt: new Date(), ...t })),
     deleteByTokens: async (tokensToDelete: string[]) => {
       stored = stored.filter((t) => !tokensToDelete.includes(t.token));
     },
@@ -69,9 +74,27 @@ function createMockSettingsResolver(
 
 function buildPayload(category: NotificationCategory): NotificationPayload {
   const content = { title: "Title", body: "Body", collapseKey: null };
-  return category === NotificationCategory.ConnectionStatus
-    ? { ...content, category, excludedDeviceIds: new Set<string>(), trayKey: "connection_status:br_bridge0001" }
-    : { ...content, category };
+  if (category === NotificationCategory.ConnectionStatus) {
+    return { ...content, category, excludedDeviceIds: new Set<string>(), trayKey: "connection_status:br_bridge0001" };
+  }
+
+  if (category === NotificationCategory.SesoriInbox) {
+    return buildInboxPayload(InboxPriority.High);
+  }
+
+  return { ...content, category };
+}
+
+function buildInboxPayload(priority: InboxPriority): NotificationPayload {
+  return { title: "Title", body: "Body", collapseKey: null, category: NotificationCategory.SesoriInbox, priority };
+}
+
+function failingSettingsResolver(): NotificationSettingsResolver {
+  return {
+    resolveNotificationsByDevice: async () => {
+      throw new Error("settings unavailable");
+    },
+  };
 }
 
 function sentTokens(calls: unknown[][]): string[] {
@@ -89,7 +112,7 @@ describe("NotificationService category filtering", () => {
 
     const result = await service.sendToUser("user-1", buildPayload(NotificationCategory.AiInteraction));
 
-    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.TurnedOff });
     assert.equal(messaging.calls.length, 0, "FCM must not be called when every device opted out");
   });
 
@@ -98,7 +121,7 @@ describe("NotificationService category filtering", () => {
       { userId: "user-1", token: "token-a", platform: "ios", deviceId: DEVICE_A },
     ]);
     const messaging = createMockMessaging([{ success: true }]);
-    const settings = createMockSettingsResolver({ [DEVICE_A]: { sessionMessage: false } });
+    const settings = createMockSettingsResolver({ [DEVICE_A]: { systemUpdate: false } });
     const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
 
     const result = await service.sendToUser("user-1", buildPayload(NotificationCategory.AiInteraction));
@@ -214,7 +237,7 @@ describe("NotificationService category filtering", () => {
     ]);
     const messaging = createMockMessaging([{ success: true }]);
     const settings = createMockSettingsResolver({
-      [DEVICE_A]: { aiInteraction: true, sessionMessage: false, connectionStatus: false },
+      [DEVICE_A]: { aiInteraction: true, systemUpdate: false, connectionStatus: false },
     });
     const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
 
@@ -288,7 +311,117 @@ describe("NotificationService category filtering", () => {
 
     const result = await service.sendToUser("user-1", buildPayload(NotificationCategory.AiInteraction));
 
-    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0 });
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.NoDevice });
     assert.equal(resolverCalls, 0);
+  });
+
+  it("sends an inbox item only at or above each device's threshold", async () => {
+    const cases: { threshold: InboxThreshold; delivered: InboxPriority[] }[] = [
+      { threshold: InboxThreshold.Off, delivered: [] },
+      { threshold: InboxThreshold.Urgent, delivered: [InboxPriority.Urgent] },
+      { threshold: InboxThreshold.High, delivered: [InboxPriority.Urgent, InboxPriority.High] },
+      { threshold: InboxThreshold.Normal, delivered: [InboxPriority.Urgent, InboxPriority.High, InboxPriority.Normal] },
+      { threshold: InboxThreshold.All, delivered: Object.values(InboxPriority) },
+    ];
+    for (const { threshold, delivered } of cases) {
+      for (const priority of Object.values(InboxPriority)) {
+        const tokenRepo = createMockDeviceTokenRepo([
+          { userId: "user-1", token: "token-a", platform: "ios", deviceId: DEVICE_A },
+        ]);
+        const messaging = createMockMessaging([{ success: true }]);
+        const settings = createMockSettingsResolver({ [DEVICE_A]: { inboxThreshold: threshold } });
+        const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
+
+        const result = await service.sendToUser("user-1", buildInboxPayload(priority));
+
+        const expected = delivered.includes(priority)
+          ? NotificationSendOutcome.Sent
+          : NotificationSendOutcome.TurnedOff;
+        assert.equal(result.outcome, expected, `${priority} at threshold ${threshold}`);
+      }
+    }
+  });
+
+  it("silences each agent category with its own toggle", async () => {
+    const cases = [
+      { category: NotificationCategory.AgentRequested, toggle: "agentRequested" },
+      { category: NotificationCategory.AgentUrgent, toggle: "agentUrgent" },
+    ] as const;
+    for (const { category, toggle } of cases) {
+      const tokenRepo = createMockDeviceTokenRepo([
+        { userId: "user-1", token: "token-a", platform: "ios", deviceId: DEVICE_A },
+      ]);
+      const messaging = createMockMessaging([{ success: true }]);
+      const settings = createMockSettingsResolver({ [DEVICE_A]: { [toggle]: false } });
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
+
+      const result = await service.sendToUser("user-1", buildPayload(category));
+
+      assert.equal(result.outcome, NotificationSendOutcome.TurnedOff, category);
+      assert.equal(messaging.calls.length, 0);
+    }
+  });
+
+  it("applies the default threshold to a legacy token for an inbox item", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
+      { userId: "user-1", token: "token-a", platform: "android", deviceId: DEVICE_A },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const settings = createMockSettingsResolver({ [DEVICE_A]: { inboxThreshold: InboxThreshold.All } });
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, settings);
+
+    await service.sendToUser("user-1", buildInboxPayload(InboxPriority.Whenever));
+
+    assert.deepEqual(sentTokens(messaging.calls), ["token-a"], "a legacy token reads the default threshold, high");
+  });
+
+  it("sends nothing to legacy-only tokens when the default threshold excludes the item", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "legacy-token", platform: "ios", deviceId: null },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, createMockSettingsResolver({}));
+
+    const result = await service.sendToUser("user-1", buildInboxPayload(InboxPriority.Whenever));
+
+    assert.equal(result.outcome, NotificationSendOutcome.TurnedOff);
+    assert.equal(messaging.calls.length, 0);
+  });
+
+  it("sends nothing and answers push_error when settings fail for a new category", async () => {
+    for (const payload of [
+      buildInboxPayload(InboxPriority.Whenever),
+      buildInboxPayload(InboxPriority.Urgent),
+      buildPayload(NotificationCategory.AgentUrgent),
+    ]) {
+      const tokenRepo = createMockDeviceTokenRepo([
+        { userId: "user-1", token: "token-a", platform: "ios", deviceId: DEVICE_A },
+      ]);
+      const messaging = createMockMessaging([{ success: true }]);
+      const service = new NotificationService(tokenRepo.repo, messaging.messaging, failingSettingsResolver());
+
+      const result = await service.sendToUser("user-1", payload);
+
+      assert.deepEqual(result, {
+        devicesNotified: 0,
+        retryableFailures: 0,
+        outcome: NotificationSendOutcome.PushError,
+      });
+      assert.equal(messaging.calls.length, 0);
+    }
+  });
+
+  it("answers turned_off for the retired session_message category without sending", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "ios", deviceId: DEVICE_A },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, createMockSettingsResolver({}));
+
+    const result = await service.sendToUser("user-1", buildPayload(NotificationCategory.SessionMessage));
+
+    assert.deepEqual(result, { devicesNotified: 0, retryableFailures: 0, outcome: NotificationSendOutcome.TurnedOff });
+    assert.equal(messaging.calls.length, 0);
   });
 });

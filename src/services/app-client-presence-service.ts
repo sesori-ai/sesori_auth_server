@@ -1,4 +1,4 @@
-import { DeviceTokenKind, type DevicePlatform } from "../models/device.js";
+import { DeviceTokenKind, type DevicePlatform, type NotificationPermission } from "../models/device.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 
 type RegistrationWaiter = {
@@ -108,6 +108,7 @@ export class AppClientPresenceService {
     kind: DeviceTokenKind;
     platform: DevicePlatform;
     deviceId?: string;
+    notificationPermission?: NotificationPermission;
   }): Promise<void> {
     await this.#deviceTokenRepo.upsertToken(params);
 

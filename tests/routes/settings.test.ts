@@ -8,9 +8,11 @@ import { createTestApp, type TestContext } from "../helpers/setup.js";
 
 type NotificationsBody = {
   aiInteraction: boolean;
-  sessionMessage: boolean;
   connectionStatus: boolean;
   systemUpdate: boolean;
+  agentRequested: boolean;
+  agentUrgent: boolean;
+  inboxThreshold: string;
 };
 
 type SettingsBody = {
@@ -21,14 +23,18 @@ type SettingsBody = {
 
 const ALL_ENABLED: NotificationsBody = {
   aiInteraction: true,
-  sessionMessage: true,
   connectionStatus: true,
   systemUpdate: true,
+  agentRequested: true,
+  agentUrgent: true,
+  inboxThreshold: "high",
 };
 
 // Seed documents whose notifications may carry keys outside the current registry
 // (a toggle that was later removed), so evolution behaviour can be exercised.
-type SeedableSettings = Omit<SettingsConfiguration, "notifications"> & { notifications: Record<string, boolean> };
+type SeedableSettings = Omit<SettingsConfiguration, "notifications"> & {
+  notifications: Record<string, boolean | string>;
+};
 
 describe("/auth/settings routes", () => {
   let ctx: TestContext;
@@ -99,16 +105,62 @@ describe("/auth/settings routes", () => {
     const deviceId = randomUUID();
 
     await patchSettings(user.accessToken, deviceId, { notifications: { aiInteraction: false } });
-    await patchSettings(user.accessToken, deviceId, { notifications: { sessionMessage: false } });
+    await patchSettings(user.accessToken, deviceId, { notifications: { inboxThreshold: "urgent" } });
 
     const res = await getSettings(user.accessToken, deviceId);
     const body = res.json<SettingsBody>();
-    assert.deepEqual(body.notifications, {
-      aiInteraction: false,
-      sessionMessage: false,
-      connectionStatus: true,
-      systemUpdate: true,
+    assert.deepEqual(body.notifications, { ...ALL_ENABLED, aiInteraction: false, inboxThreshold: "urgent" });
+  });
+
+  it("PATCH stores every inbox threshold and the agent toggles", async () => {
+    const user = await ctx.createUser();
+    const deviceId = randomUUID();
+
+    for (const inboxThreshold of ["off", "urgent", "high", "normal", "all"]) {
+      const res = await patchSettings(user.accessToken, deviceId, { notifications: { inboxThreshold } });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json<SettingsBody>().notifications.inboxThreshold, inboxThreshold);
+    }
+
+    const res = await patchSettings(user.accessToken, deviceId, {
+      notifications: { agentRequested: false, agentUrgent: false },
     });
+    assert.deepEqual(res.json<SettingsBody>().notifications, {
+      ...ALL_ENABLED,
+      agentRequested: false,
+      agentUrgent: false,
+      inboxThreshold: "all",
+    });
+  });
+
+  it("PATCH rejects an unknown inbox threshold and a non-boolean agent toggle", async () => {
+    const user = await ctx.createUser();
+    const deviceId = randomUUID();
+
+    for (const notifications of [{ inboxThreshold: "sometimes" }, { inboxThreshold: true }, { agentUrgent: "no" }]) {
+      const res = await patchSettings(user.accessToken, deviceId, { notifications });
+      assert.equal(res.statusCode, 400, JSON.stringify(notifications));
+    }
+  });
+
+  it("PATCH accepts the retired sessionMessage toggle from older apps and ignores it", async () => {
+    const user = await ctx.createUser();
+    const deviceId = randomUUID();
+
+    const onlyRetired = await patchSettings(user.accessToken, deviceId, { notifications: { sessionMessage: false } });
+    assert.equal(onlyRetired.statusCode, 200);
+    assert.deepEqual(onlyRetired.json<SettingsBody>().notifications, ALL_ENABLED);
+
+    const mixed = await patchSettings(user.accessToken, deviceId, {
+      notifications: { sessionMessage: true, aiInteraction: false },
+    });
+    assert.equal(mixed.statusCode, 200);
+    assert.deepEqual(mixed.json<SettingsBody>().notifications, { ...ALL_ENABLED, aiInteraction: false });
+
+    const stored = await ctx.dbAccessor
+      .getCollection<SeedableSettings>(MongoDbDatabase.Auth, AuthDbCollection.SettingsConfiguration)
+      .findOne({ userId: new ObjectId(user.userId), deviceId });
+    assert.ok(stored && !("sessionMessage" in stored.notifications), "the retired toggle is never stored");
   });
 
   it("rejects payloads that change nothing or carry unknown fields", async () => {
@@ -193,15 +245,16 @@ describe("/auth/settings routes", () => {
         _id: new ObjectId(),
         userId: new ObjectId(user.userId),
         deviceId,
-        notifications: { sessionMessage: false, retiredToggle: true },
+        notifications: { aiInteraction: false, sessionMessage: false, retiredToggle: true, inboxThreshold: "bogus" },
         createdAt: now,
         updatedAt: now,
       });
 
     const res = await getSettings(user.accessToken, deviceId);
     const body = res.json<SettingsBody>();
-    assert.deepEqual(body.notifications, { ...ALL_ENABLED, sessionMessage: false });
+    assert.deepEqual(body.notifications, { ...ALL_ENABLED, aiInteraction: false });
     assert.ok(!("retiredToggle" in body.notifications));
+    assert.ok(!("sessionMessage" in body.notifications));
   });
 
   it("DELETE clears every device the account configured, not just one", async () => {
@@ -212,7 +265,7 @@ describe("/auth/settings routes", () => {
     await patchSettings(user.accessToken, firstDevice, {
       notifications: { aiInteraction: false, systemUpdate: false },
     });
-    await patchSettings(user.accessToken, secondDevice, { notifications: { sessionMessage: false } });
+    await patchSettings(user.accessToken, secondDevice, { notifications: { agentUrgent: false } });
 
     const removed = await deleteAllSettings(user.accessToken);
     assert.equal(removed.statusCode, 200);

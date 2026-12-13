@@ -85,9 +85,9 @@ describe("notification filtering end to end", () => {
     assert.equal(messaging.calls.length, 1, "FCM must not be called again once the only device opted out");
 
     const stillDelivered = await notificationService.sendToUser(user.userId, {
-      category: NotificationCategory.SessionMessage,
-      title: "New message",
-      body: "Your session replied",
+      category: NotificationCategory.SystemUpdate,
+      title: "Update available",
+      body: "A new version is ready",
       collapseKey: null,
     });
     assert.equal(stillDelivered.devicesNotified, 1, "other categories stay unaffected");
