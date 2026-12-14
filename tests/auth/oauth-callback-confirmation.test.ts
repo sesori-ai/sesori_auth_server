@@ -153,6 +153,7 @@ function createTestServices(params: {
     } as unknown as AppServices["appClientPresenceService"],
     settingsService: {} as AppServices["settingsService"],
     feedbackService: {} as AppServices["feedbackService"],
+    deviceKeyService: {} as AppServices["deviceKeyService"],
     notificationService: {} as AppServices["notificationService"],
     activationService: {} as AppServices["activationService"],
     stateStore: new StateStore(),

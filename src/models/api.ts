@@ -388,6 +388,13 @@ export type BridgeSummary = {
   status: BridgeStatus;
   /** How the bridge was installed; null when the bridge has never reported a kind. */
   kind: BridgeKind | null;
+  /** The bridge's Ed25519 identity key (canonical base64); null until the bridge registers one. */
+  identityKey: string | null;
+  /**
+   * True only for a record created before the key directory that has no identity key: apps may accept the
+   * unsigned legacy handshake from it. Once false it never becomes true again.
+   */
+  legacyHandshakeAllowed: boolean;
 };
 
 // bridgeId is optional: when it identifies a non-revoked bridge owned by the

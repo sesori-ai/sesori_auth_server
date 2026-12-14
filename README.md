@@ -168,7 +168,7 @@ idempotent, and expire 9 days after `receivedAt`.
 
 ### Bridges
 
-Bridges authenticate with the user's access token everywhere (relay included) — there are no bridge-specific tokens. The API returns `BridgeSummary` objects (`id`, `name` (the nickname when set, otherwise the hostname), `hostname`, `platform`, `addedAt`, `lastSeenAt`, `status`, `kind`); `status` is the persisted connectivity (`active` or `inactive`): `inactive` at registration and updated by relay reports, so it can lag a relay crash until the bridge reconnects. `kind` is the install kind the bridge last reported (`desktop` or `cli`), or `null` for a bridge that has never reported one.
+Bridges authenticate with the user's access token everywhere (relay included) — there are no bridge-specific tokens. The API returns `BridgeSummary` objects (`id`, `name` (the nickname when set, otherwise the hostname), `hostname`, `platform`, `addedAt`, `lastSeenAt`, `status`, `kind`); `status` is the persisted connectivity (`active` or `inactive`): `inactive` at registration and updated by relay reports, so it can lag a relay crash until the bridge reconnects. `kind` is the install kind the bridge last reported (`desktop` or `cli`), or `null` for a bridge that has never reported one. `identityKey` is the bridge's Ed25519 identity key (see Key directory), or `null` until it registers one. `legacyHandshakeAllowed` is `true` only for a bridge record created before the key directory shipped that still has no identity key; apps may accept the unsigned legacy handshake only from such a bridge. Every record created since carries the `identityKeyRequired` marker, so a record re-created after a revoke is never legacy, and a key once set is never cleared, so the flag only ever goes from `true` to `false`.
 
 A bridge may send `hostKey`, a sha256 hex digest of its OS machine identifier, so a reinstall on the same computer reuses its entry. The `{ userId, hostKey }` index is deliberately non-unique: cloned machine images can share a key and must still register.
 
@@ -179,6 +179,19 @@ Up to **50 non-revoked bridges per user**; registration beyond the cap returns 4
 | `POST`   | `/auth/bridges`            | Bearer | Idempotent registration. Body: `{ name, platform, bridgeId?, hostKey?, kind? }`, where `kind` (`desktop` or `cli`) records the install kind (returned in summaries and used for analytics) and an absent value leaves any stored kind unchanged. An owned non-revoked `bridgeId` updates that bridge (200), storing a non-null `hostKey`; otherwise a non-null `hostKey` updates the caller's non-revoked bridge with that key, most recently seen first (200); otherwise a new bridge is minted server-side (201). An absent or `null` `hostKey` never matches and never clears a stored key. |
 | `GET`    | `/auth/bridges`            | Bearer | List the user's non-revoked bridges                                                                                                       |
 | `DELETE` | `/auth/bridges/:bridgeId`  | Bearer | Soft-revoke a bridge (404 if unknown, another user's, or already revoked)                                                                 |
+
+### Key directory
+
+Public keys that authenticate the relay handshake between apps and bridges. Every key is an Ed25519 public key as canonical standard base64 with padding (44 characters); anything else is a 400. Writes are authorized only by the account's **refresh token** in the body, which the relay never sees: the access token alone, a missing, malformed, expired or logged-out refresh token, or an access token sent in its place gets 401, and the account always comes from the refresh token. Reads need only the access token. All routes share the global rate limit, like `/auth/refresh`.
+
+| Method | Path                                    | Auth          | Description |
+| ------ | --------------------------------------- | ------------- | ----------- |
+| `PUT`  | `/auth/bridges/:bridgeId/identity-key`  | Refresh token | Body `{ refreshToken, identityKey }`. Sets or replaces the identity key of a non-revoked bridge the account owns and returns its `BridgeSummary`; 404 otherwise. There is no way to clear a key. |
+| `POST` | `/auth/device-keys`                     | Refresh token | Body `{ refreshToken, publicKey }`. Enrolls an app install's key, idempotent per account and key; returns `{ publicKey, createdAt }`. |
+| `POST` | `/auth/device-keys/delete`              | Refresh token | Body `{ refreshToken, publicKey }`. Removes the key from this account only; succeeds when it is not enrolled. Apps call it at logout, before `/auth/logout`. |
+| `GET`  | `/auth/device-keys`                     | Bearer        | `{ deviceKeys: [{ publicKey, createdAt }], legacyClientsRefused }`, oldest first. |
+
+`legacyClientsRefused` tells bridges whether to refuse the unsigned handshake of apps that predate device keys. It is the user document's `legacyClientsRefused` when that is a boolean, otherwise the code default `LEGACY_CLIENTS_REFUSED_DEFAULT` (`false`). No endpoint writes it; set it by hand on a dev account to test the refusal path. `/auth/logout` and `/auth/revoke` leave device keys in place.
 
 ### Settings
 
@@ -239,10 +252,11 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback:
+Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback and enrolled device keys:
 
 ```js
 db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
+db.deviceKeys.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
 ```
 
 ### Notifications

@@ -11,6 +11,7 @@ import { refreshTokenPayloadSchema } from "../models/jwt.js";
 import { OAuthAccountRepository } from "../repositories/oauth-account-repo.js";
 import { PasswordAccountRepository } from "../repositories/password-account-repo.js";
 import { UserRepository } from "../repositories/user-repo.js";
+import type { User } from "../models/documents.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 import type { BridgeService } from "./bridge-service.js";
 import { TokenService } from "./token-service.js";
@@ -198,11 +199,16 @@ export class AuthService {
     };
   }
 
-  async refreshAuthTokens(refreshToken: string): Promise<AuthTokensResult> {
+  // The single refresh-token check: JWT signature and expiry, the refresh
+  // payload schema (tokenType "refresh"; access tokens share the signing key,
+  // issuer and audience, so this is what rejects them), and a tokenVersion
+  // that still matches the user's (logout and revoke bump it). Every
+  // refresh-token-authorized action goes through here.
+  async verifyRefreshToken(args: { refreshToken: string }): Promise<{ userId: string; user: User }> {
     let userId: string;
     let tokenVersion: number;
     try {
-      const raw = this.#tokenService.verifyRefreshToken(refreshToken);
+      const raw = this.#tokenService.verifyRefreshToken(args.refreshToken);
       const result = refreshTokenPayloadSchema.safeParse(raw);
       if (!result.success) {
         throw new UnauthenticatedError({
@@ -220,12 +226,7 @@ export class AuthService {
       throw new UnauthenticatedError({ debugMessage: "Refresh token verification failed", nestedError: error });
     }
 
-    const [user, oauthAccount, passwordAccount] = await Promise.all([
-      this.#userRepo.findById(userId),
-      this.#oauthAccountRepo.findByUserId(userId),
-      this.#passwordAccountRepo.findByUserId(userId),
-    ]);
-
+    const user = await this.#userRepo.findById(userId);
     if (!user) {
       throw new UnauthenticatedError({ debugMessage: "User not found for refresh token" });
     }
@@ -233,6 +234,16 @@ export class AuthService {
     if (user.tokenVersion !== tokenVersion) {
       throw new UnauthenticatedError({ debugMessage: "Token version mismatch (revoked)" });
     }
+
+    return { userId, user };
+  }
+
+  async refreshAuthTokens(refreshToken: string): Promise<AuthTokensResult> {
+    const { userId, user } = await this.verifyRefreshToken({ refreshToken });
+    const [oauthAccount, passwordAccount] = await Promise.all([
+      this.#oauthAccountRepo.findByUserId(userId),
+      this.#passwordAccountRepo.findByUserId(userId),
+    ]);
 
     if (oauthAccount) {
       return this.#signTokensForUser({
