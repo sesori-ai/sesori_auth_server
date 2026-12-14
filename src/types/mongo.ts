@@ -10,6 +10,7 @@ export enum AuthDbCollection {
   DailyUsage = "dailyUsage",
   DeviceTokens = "deviceTokens",
   Bridges = "bridges",
+  DeviceKeys = "deviceKeys",
   ActivationStates = "activationStates",
   SettingsConfiguration = "settingsConfiguration",
   OptionalEmailPreferences = "optionalEmailPreferences",

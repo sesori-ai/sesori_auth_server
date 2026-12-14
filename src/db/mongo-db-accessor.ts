@@ -62,6 +62,9 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
           options: { partialFilterExpression: { hostKey: { $exists: true } } },
         },
       ],
+      // One row per enrolled key. Makes enrollment idempotent and serves the
+      // per-user listing and delete.
+      [AuthDbCollection.DeviceKeys]: [{ spec: { userId: 1, publicKey: 1 }, options: { unique: true } }],
       [AuthDbCollection.ActivationStates]: [
         { spec: { userId: 1 }, options: { unique: true } },
         // Reminder sweeps filter on stage-completion and sent-marker equality,

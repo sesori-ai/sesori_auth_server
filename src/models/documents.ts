@@ -7,6 +7,7 @@ import {
   bridgePlatformSchema,
   bridgeStatusSchema,
 } from "./bridge.js";
+import { ed25519PublicKeySchema } from "./key-directory.js";
 import { devicePlatformSchema, deviceTokenKindSchema, notificationPermissionSchema } from "./device.js";
 import { FeedbackIssue, FeedbackSource, feedbackPlatformSchema } from "./feedback.js";
 import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js";
@@ -50,6 +51,9 @@ export const userSchema = z.object({
   // Absence is meaningful: only the privacy-deletion flow creates this
   // permanent export-suppression tombstone, so it has no migration default.
   productAnalyticsExportSuppressedAt: z.date().nullable().optional(),
+  // Per-account override of LEGACY_CLIENTS_REFUSED_DEFAULT. No endpoint writes
+  // it; operators set it, for example to test the refusal path on a dev account.
+  legacyClientsRefused: z.boolean().optional(),
 });
 
 export type User = z.infer<typeof userSchema>;
@@ -154,6 +158,15 @@ export const bridgeSchema = z.object({
   // after the rollout here, which may not be the computer's real first session.
   // Per-computer counterpart of the account-wide activationStates.firstSessionAt.
   firstSessionAt: z.date().optional(),
+  // The bridge's Ed25519 identity key, written only through the refresh-token
+  // endpoint. Absent until set; registration never touches it and nothing
+  // clears it, so legacyHandshakeAllowed only ever goes from true to false.
+  identityKey: ed25519PublicKeySchema.optional(),
+  // Set on every record created since the key directory shipped, absent on
+  // older ones. Only a record without it and without identityKey may still use
+  // the unsigned legacy handshake, so a record an access-token holder creates
+  // (or one that replaces a revoked bridge) is never legacy.
+  identityKeyRequired: z.literal(true).optional(),
   addedAt: z.date(),
   lastSeenAt: z.date().nullable(),
   lastSeenIp: z.string().nullable().optional(),
@@ -163,6 +176,16 @@ export const bridgeSchema = z.object({
 });
 
 export type Bridge = z.infer<typeof bridgeSchema>;
+
+// One enrolled app-install Ed25519 public key. Unique per { userId, publicKey }.
+export const deviceKeySchema = z.object({
+  _id: z.instanceof(ObjectId),
+  userId: z.instanceof(ObjectId),
+  publicKey: ed25519PublicKeySchema,
+  createdAt: z.date(),
+});
+
+export type DeviceKey = z.infer<typeof deviceKeySchema>;
 
 /**
  * One activation-funnel document per user. Do not conflate these categories:

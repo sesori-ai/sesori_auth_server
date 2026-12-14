@@ -27,6 +27,9 @@ function toSummary(bridge: BridgeDoc): BridgeSummary {
     platform: bridge.platform,
     status: bridge.status,
     kind: bridge.kind ?? null,
+    identityKey: bridge.identityKey ?? null,
+    // Only a record from before the key directory that never got a key.
+    legacyHandshakeAllowed: !bridge.identityKey && bridge.identityKeyRequired !== true,
   };
 }
 
@@ -120,6 +123,14 @@ export class BridgeService {
 
   async renameForUser(args: { userId: string; bridgeId: string; nickname: string | null }): Promise<BridgeSummary> {
     const bridge = await this.#bridgeRepo.setNicknameForUser(args);
+    if (!bridge) {
+      throw new NotFoundError({ debugMessage: "Bridge not found or revoked" });
+    }
+    return toSummary(bridge);
+  }
+
+  async setIdentityKeyForUser(args: { userId: string; bridgeId: string; identityKey: string }): Promise<BridgeSummary> {
+    const bridge = await this.#bridgeRepo.setIdentityKeyForUser(args);
     if (!bridge) {
       throw new NotFoundError({ debugMessage: "Bridge not found or revoked" });
     }

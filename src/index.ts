@@ -31,6 +31,7 @@ import { UserRepository } from "./repositories/user-repo.js";
 import { ActivationStateRepository } from "./repositories/activation-state-repo.js";
 import { SettingsConfigurationRepository } from "./repositories/settings-configuration-repo.js";
 import { FeedbackRepository } from "./repositories/feedback-repo.js";
+import { DeviceKeyRepository } from "./repositories/device-key-repo.js";
 import { ProductAnalyticsEventRepository } from "./repositories/product-analytics-event-repo.js";
 import { buildApp } from "./server.js";
 import { MAX_REALTIME_EVENT_BYTES } from "./models/voice.js";
@@ -54,6 +55,7 @@ import { ProductAnalyticsEventService } from "./services/product-analytics-event
 import { ProductAnalyticsPreferenceService } from "./services/product-analytics-preference-service.js";
 import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
+import { DeviceKeyService } from "./services/device-key-service.js";
 import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
@@ -106,6 +108,7 @@ async function main() {
   const activationStateRepo = new ActivationStateRepository(dbAccessor);
   const settingsRepo = new SettingsConfigurationRepository(dbAccessor);
   const feedbackRepo = new FeedbackRepository(dbAccessor);
+  const deviceKeyRepo = new DeviceKeyRepository(dbAccessor);
 
   const tokenService = new TokenService(config.JWT_PRIVATE_KEY, config.JWT_PUBLIC_KEY);
   const pendingAuthStore = new PendingAuthStore({
@@ -134,6 +137,7 @@ async function main() {
 
   const settingsService = new SettingsService({ settingsRepo });
   const feedbackService = new FeedbackService({ feedbackRepo });
+  const deviceKeyService = new DeviceKeyService({ deviceKeyRepo, userRepo });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
   const bridgeService = new BridgeService({ bridgeRepo, glossaryRepo, bridgeStateTracker });
@@ -289,6 +293,7 @@ async function main() {
     appClientPresenceService,
     settingsService,
     feedbackService,
+    deviceKeyService,
     notificationService,
     activationService,
     stateStore,

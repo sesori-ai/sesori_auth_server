@@ -111,6 +111,7 @@ export class BridgeRepository {
       status: BridgeStatus.inactive,
       ...(input.hostKey ? { hostKey: input.hostKey } : {}),
       ...(input.kind ? { kind: input.kind } : {}),
+      identityKeyRequired: true,
       addedAt: now,
       lastSeenAt: null,
       lastSeenIp: null,
@@ -257,6 +258,24 @@ export class BridgeRepository {
       args.nickname
         ? { $set: { nickname: args.nickname, updatedAt: now } }
         : { $set: { updatedAt: now }, $unset: { nickname: "" } },
+      { returnDocument: "after" },
+    );
+  }
+
+  // Sets or replaces the identity key. Returns null when the bridge is unknown,
+  // revoked, or owned by another user. Nothing else writes or clears the key.
+  async setIdentityKeyForUser(args: { bridgeId: string; userId: string; identityKey: string }): Promise<Bridge | null> {
+    if (!ObjectId.isValid(args.userId)) {
+      return null;
+    }
+
+    return this.#collection.findOneAndUpdate(
+      {
+        bridgeId: args.bridgeId,
+        userId: new ObjectId(args.userId),
+        revokedAt: null,
+      },
+      { $set: { identityKey: args.identityKey, updatedAt: new Date() } },
       { returnDocument: "after" },
     );
   }
