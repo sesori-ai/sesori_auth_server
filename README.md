@@ -252,7 +252,7 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback and enrolled device keys:
+Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys and issue reports. Delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
 
 ```js
 db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
