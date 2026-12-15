@@ -87,6 +87,12 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
       [AuthDbCollection.OptionalEmailDailyQuota]: [],
       // Operators read feedback newest first.
       [AuthDbCollection.Feedback]: [{ spec: { createdAt: -1 } }],
+      [AuthDbCollection.IssueReports]: [
+        // A resend of the same report is a duplicate, never a second document or issue.
+        { spec: { userId: 1, submissionId: 1 }, options: { unique: true } },
+        // The startup sweep: unmirrored reports (`githubIssueNumber: null`) with an expired lease.
+        { spec: { githubIssueNumber: 1, mirrorClaimedUntil: 1 } },
+      ],
       [AuthDbCollection.ProductAnalyticsEvents]: [
         // Makes a retry idempotent. The userKey prefix also serves the privacy deleteMany.
         { spec: { userKey: 1, eventName: 1, occurredAtMicros: 1 }, options: { unique: true } },

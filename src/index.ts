@@ -3,6 +3,7 @@ import * as admin from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 import { AppleClient } from "./clients/auth/apple-client.js";
 import { GithubClient } from "./clients/auth/github-client.js";
+import { GithubIssuesClient } from "./clients/github-issues-client.js";
 import { GoogleClient } from "./clients/auth/google-client.js";
 import { OpenAIClient } from "./clients/openai-client.js";
 import { SonioxTranscriptionClient, type SonioxAsyncSdk } from "./clients/soniox-transcription-client.js";
@@ -32,6 +33,7 @@ import { ActivationStateRepository } from "./repositories/activation-state-repo.
 import { SettingsConfigurationRepository } from "./repositories/settings-configuration-repo.js";
 import { FeedbackRepository } from "./repositories/feedback-repo.js";
 import { DeviceKeyRepository } from "./repositories/device-key-repo.js";
+import { IssueReportRepository } from "./repositories/issue-report-repo.js";
 import { ProductAnalyticsEventRepository } from "./repositories/product-analytics-event-repo.js";
 import { buildApp } from "./server.js";
 import { MAX_REALTIME_EVENT_BYTES } from "./models/voice.js";
@@ -56,6 +58,7 @@ import { ProductAnalyticsPreferenceService } from "./services/product-analytics-
 import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
+import { IssueReportService } from "./services/issue-report-service.js";
 import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
@@ -109,6 +112,7 @@ async function main() {
   const settingsRepo = new SettingsConfigurationRepository(dbAccessor);
   const feedbackRepo = new FeedbackRepository(dbAccessor);
   const deviceKeyRepo = new DeviceKeyRepository(dbAccessor);
+  const issueReportRepo = new IssueReportRepository(dbAccessor);
 
   const tokenService = new TokenService(config.JWT_PRIVATE_KEY, config.JWT_PUBLIC_KEY);
   const pendingAuthStore = new PendingAuthStore({
@@ -138,6 +142,15 @@ async function main() {
   const settingsService = new SettingsService({ settingsRepo });
   const feedbackService = new FeedbackService({ feedbackRepo });
   const deviceKeyService = new DeviceKeyService({ deviceKeyRepo, userRepo });
+  const issueReportService = new IssueReportService({
+    issueReportRepo,
+    github: new GithubIssuesClient({
+      appId: config.ISSUE_REPORTS_GITHUB_APP_ID,
+      privateKey: config.ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY,
+      installationId: config.ISSUE_REPORTS_GITHUB_INSTALLATION_ID,
+      repo: config.ISSUE_REPORTS_GITHUB_REPO,
+    }),
+  });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
   const bridgeService = new BridgeService({ bridgeRepo, glossaryRepo, bridgeStateTracker });
@@ -294,6 +307,7 @@ async function main() {
     settingsService,
     feedbackService,
     deviceKeyService,
+    issueReportService,
     notificationService,
     activationService,
     stateStore,
@@ -313,13 +327,14 @@ async function main() {
   const address = await app.listen({ port: config.PORT, host: "0.0.0.0" });
   console.log(`Server listening at ${address}`);
   activationReminderService.start();
+  issueReportService.start();
 
   const shutdown = createShutdownHandler({
     app,
     mongo: dbConnector,
     waiters: [pendingAuthStore, appClientPresenceService],
     readDrainers: [appClientPresenceService],
-    producers: [bridgeStateTracker, activationReminderService],
+    producers: [bridgeStateTracker, activationReminderService, issueReportService],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),
   });

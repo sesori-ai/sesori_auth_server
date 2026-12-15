@@ -31,6 +31,7 @@ import type { ProductAnalyticsPreferenceService } from "./services/product-analy
 import type { SettingsService } from "./services/settings-service.js";
 import type { FeedbackService } from "./services/feedback-service.js";
 import type { DeviceKeyService } from "./services/device-key-service.js";
+import type { IssueReportService } from "./services/issue-report-service.js";
 import type { OptionalEmailRouteServices } from "./optional-email-composition.js";
 import { installRoutes } from "./routes/install.js";
 import { legalRoutes } from "./routes/legal.js";
@@ -50,6 +51,7 @@ import { productAnalyticsRoutes } from "./routes/product-analytics.js";
 import { settingsRoutes } from "./routes/settings/settings.js";
 import { feedbackRoutes } from "./routes/feedback.js";
 import { keyDirectoryRoutes } from "./routes/key-directory.js";
+import { issueReportRoutes } from "./routes/issue-reports.js";
 import { optionalEmailUnsubscribeRoutes } from "./routes/optional-email-unsubscribe.js";
 import { optionalEmailWebhookRoutes } from "./routes/optional-email-webhook.js";
 import { voiceRealtimeRoutes, type VoiceRealtimeRouteOptions } from "./routes/voice-realtime.js";
@@ -70,6 +72,7 @@ export type AppServices = {
   settingsService: SettingsService;
   feedbackService: FeedbackService;
   deviceKeyService: DeviceKeyService;
+  issueReportService: IssueReportService;
   notificationService: NotificationService;
   activationService: ActivationService;
   stateStore: StateStore;
@@ -329,6 +332,12 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   });
   await app.register(feedbackRoutes, {
     feedbackService: services.feedbackService,
+    tokenService: services.tokenService,
+    resolveClientIp,
+    requireAuth,
+  });
+  await app.register(issueReportRoutes, {
+    issueReportService: services.issueReportService,
     tokenService: services.tokenService,
     resolveClientIp,
     requireAuth,

@@ -25,6 +25,7 @@ import { ActivationStateRepository } from "../../src/repositories/activation-sta
 import { SettingsConfigurationRepository } from "../../src/repositories/settings-configuration-repo.js";
 import { FeedbackRepository } from "../../src/repositories/feedback-repo.js";
 import { DeviceKeyRepository } from "../../src/repositories/device-key-repo.js";
+import { IssueReportRepository } from "../../src/repositories/issue-report-repo.js";
 import { ProductAnalyticsEventRepository } from "../../src/repositories/product-analytics-event-repo.js";
 import { buildApp } from "../../src/server.js";
 import { AuthService } from "../../src/services/auth-service.js";
@@ -49,6 +50,9 @@ import { ProductAnalyticsPreferenceService } from "../../src/services/product-an
 import { SettingsService } from "../../src/services/settings-service.js";
 import { FeedbackService } from "../../src/services/feedback-service.js";
 import { DeviceKeyService } from "../../src/services/device-key-service.js";
+import { IssueReportService } from "../../src/services/issue-report-service.js";
+import type { GithubIssueCreator } from "../../src/clients/github-issues-client.js";
+import { FakeGithubIssues } from "./fake-github-issues.js";
 import type { OptionalEmailUnsubscribeService } from "../../src/services/optional-email-unsubscribe-service.js";
 import type { OptionalEmailWebhookService } from "../../src/services/optional-email-webhook-service.js";
 import type { ResendWebhookVerifier } from "../../src/services/resend-webhook-verifier.js";
@@ -96,6 +100,7 @@ export type TestAppOverrides = {
   activationService?: ActivationService;
   appClientPresenceService?: AppClientPresenceService;
   settingsService?: SettingsService;
+  issueReportGithub?: GithubIssueCreator;
   glossaryService?: GlossaryService;
   voiceService?: VoiceService;
   realtimeService?: RealtimeRouteService;
@@ -151,6 +156,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.ALLOWED_REDIRECT_URIS ??= "myapp://oauth/callback,https://app.example.com/oauth/callback";
   process.env.RELAY_URL ??= "ws://localhost:8080";
   process.env.RELAY_WEBHOOK_SECRET ??= "test-relay-secret";
+  process.env.ISSUE_REPORTS_GITHUB_APP_ID ??= "1";
+  process.env.ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY ??=
+    "-----BEGIN PRIVATE KEY-----\ntestkey\n-----END PRIVATE KEY-----\n";
+  process.env.ISSUE_REPORTS_GITHUB_INSTALLATION_ID ??= "2";
+  process.env.ISSUE_REPORTS_GITHUB_REPO ??= "sesori-ai/issue-reports-test";
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
@@ -222,6 +232,10 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const settingsService = overrides?.settingsService ?? new SettingsService({ settingsRepo });
   const feedbackService = new FeedbackService({ feedbackRepo });
   const deviceKeyService = new DeviceKeyService({ deviceKeyRepo: new DeviceKeyRepository(dbAccessor), userRepo });
+  const issueReportService = new IssueReportService({
+    issueReportRepo: new IssueReportRepository(dbAccessor),
+    github: overrides?.issueReportGithub ?? new FakeGithubIssues(),
+  });
   const notificationService =
     overrides?.notificationService ?? new NotificationService(deviceTokenRepo, null, settingsService);
   const bridgeStateTracker = overrides?.bridgeStateTracker ?? new BridgeStateTracker({ notificationService });
@@ -277,6 +291,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     settingsService,
     feedbackService,
     deviceKeyService,
+    issueReportService,
     notificationService,
     activationService,
     stateStore,

@@ -52,6 +52,14 @@ const baseConfigSchema = z.object({
     .transform((value) => value.split(","))
     .pipe(z.array(z.string().min(1)).min(1)),
   RELAY_URL: z.string().min(1, "RELAY_URL is required"),
+  // Dedicated GitHub App with only `issues: write` on the private triage repo
+  // that POST /issue-reports mirrors into. Not the Sesori Bot app.
+  ISSUE_REPORTS_GITHUB_APP_ID: z.string().regex(/^\d+$/, "ISSUE_REPORTS_GITHUB_APP_ID must be numeric"),
+  ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY: z.string().min(1, "ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY is required"),
+  ISSUE_REPORTS_GITHUB_INSTALLATION_ID: z
+    .string()
+    .regex(/^\d+$/, "ISSUE_REPORTS_GITHUB_INSTALLATION_ID must be numeric"),
+  ISSUE_REPORTS_GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "ISSUE_REPORTS_GITHUB_REPO must be owner/name"),
   RELAY_WEBHOOK_SECRET: z.string().optional(),
   // Fallback commit for `GET /version` when the image carries none, such as
   // a build context without `.git`; the Docker build normally supplies it.

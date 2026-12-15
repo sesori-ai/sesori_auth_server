@@ -18,5 +18,6 @@ export enum AuthDbCollection {
   OptionalEmailSends = "optionalEmailSends",
   OptionalEmailDailyQuota = "optionalEmailDailyQuota",
   Feedback = "feedback",
+  IssueReports = "issueReports",
   ProductAnalyticsEvents = "productAnalyticsEvents",
 }
