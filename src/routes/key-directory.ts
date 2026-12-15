@@ -22,7 +22,7 @@ export type KeyDirectoryRouteOptions = {
 // The key directory behind the authenticated relay handshake. Writes are
 // authorized only by the refresh token in the body, never by the bearer access
 // token the relay sees, and take the account from that refresh token. These
-// routes share the global rate limit, like POST /auth/refresh.
+// routes share the global rate limit.
 export const keyDirectoryRoutes: FastifyPluginAsync<KeyDirectoryRouteOptions> = async (fastify, opts) => {
   const { authService, bridgeService, deviceKeyService, requireAuth } = opts;
 

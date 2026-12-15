@@ -1,5 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { REFRESH_MAX_PER_MINUTE } from "../../src/routes/token.js";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 
 describe("Token routes", () => {
@@ -126,6 +127,35 @@ describe("Token routes", () => {
       });
 
       assert.equal(res.statusCode, 400);
+    });
+
+    // The global limiter exempts loopback, which app.inject reports by default,
+    // so this sends from a routable address to make the per-route limit engage.
+    it("throttles a client retrying a dead refresh token past the per-IP limit", async () => {
+      const user = await ctx.createUser();
+      const expiredToken = ctx.createExpiredRefreshToken(user.userId);
+
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt <= REFRESH_MAX_PER_MINUTE; attempt += 1) {
+        const res = await ctx.app.inject({
+          method: "POST",
+          url: "/auth/refresh",
+          remoteAddress: "203.0.113.7",
+          payload: { refreshToken: expiredToken },
+        });
+        statuses.push(res.statusCode);
+      }
+
+      assert.deepEqual(new Set(statuses.slice(0, REFRESH_MAX_PER_MINUTE)), new Set([401]));
+      assert.equal(statuses[REFRESH_MAX_PER_MINUTE], 429);
+
+      const otherClient = await ctx.app.inject({
+        method: "POST",
+        url: "/auth/refresh",
+        remoteAddress: "203.0.113.8",
+        payload: { refreshToken: user.refreshToken },
+      });
+      assert.equal(otherClient.statusCode, 200, "another address keeps its own allowance");
     });
   });
 

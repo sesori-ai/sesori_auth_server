@@ -7,6 +7,8 @@ import type { BridgeService } from "../services/bridge-service.js";
 import type { TokenService } from "../services/token-service.js";
 import { FastifyRequest } from "fastify/types/request.js";
 
+export const REFRESH_MAX_PER_MINUTE = 30;
+
 const refreshBodySchema = z.object({
   refreshToken: z.string(),
 });
@@ -21,14 +23,21 @@ export type TokenRouteOptions = {
 export const tokenRoutes: FastifyPluginAsync<TokenRouteOptions> = async (fastify, opts) => {
   const { authService, bridgeService, tokenService, requireAuth } = opts;
 
-  fastify.post<{ Body: RefreshBody; Reply: AuthTokensReply }>("/auth/refresh", async (request) => {
-    const bodyResult = refreshBodySchema.safeParse(request.body);
-    if (!bodyResult.success) {
-      throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
-    }
+  // A healthy client refreshes a few times an hour, so a per-IP cap well under
+  // the global 100/min stops a client stuck retrying a dead refresh token while
+  // leaving room for many devices behind one NAT.
+  fastify.post<{ Body: RefreshBody; Reply: AuthTokensReply }>(
+    "/auth/refresh",
+    { config: { rateLimit: { max: REFRESH_MAX_PER_MINUTE, timeWindow: "1 minute" } } },
+    async (request) => {
+      const bodyResult = refreshBodySchema.safeParse(request.body);
+      if (!bodyResult.success) {
+        throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
+      }
 
-    return await authService.refreshAuthTokens(bodyResult.data.refreshToken);
-  });
+      return await authService.refreshAuthTokens(bodyResult.data.refreshToken);
+    },
+  );
 
   fastify.get<{ Reply: MeReply }>("/auth/me", { preHandler: requireAuth }, async (request) => {
     const [profile, bridges] = await Promise.all([
