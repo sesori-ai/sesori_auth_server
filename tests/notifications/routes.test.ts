@@ -599,9 +599,9 @@ describe("Notification routes", () => {
       const res = await send({ category: "session_message", data });
 
       assert.equal(res.statusCode, 200);
-      assert.equal(
-        (sendCalls[0]?.payload as { category?: string }).category,
-        "session_message",
+      assert.partialDeepStrictEqual(
+        sendCalls[0]?.payload,
+        { category: "session_message" },
         "a turn completion stays session_message, which NotificationService answers turned_off",
       );
     });
