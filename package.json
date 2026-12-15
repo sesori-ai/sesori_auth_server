@@ -13,10 +13,10 @@
     "build": "tsc",
     "dev": "tsx --watch src/index.ts",
     "test": "node --import tsx --test --test-concurrency=1 'tests/**/*.test.ts'",
-    "lint": "oxlint --deny-warnings src tests",
-    "lint:fix": "oxlint --fix --deny-warnings src tests && npm run format",
-    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "lint": "oxlint --deny-warnings src tests scripts/check-dynamic-cycles.mjs && node scripts/check-dynamic-cycles.mjs",
+    "lint:fix": "oxlint --fix --deny-warnings src tests scripts/check-dynamic-cycles.mjs && npm run format && node scripts/check-dynamic-cycles.mjs",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" scripts/check-dynamic-cycles.mjs",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" scripts/check-dynamic-cycles.mjs",
     "generate-keys": "bash ./scripts/generate-keys.sh",
     "env:init": "bash ./scripts/env-init.sh",
     "env:decrypt": "sh -c 'sops decrypt env/app/${ENV:-prod}.env > .env && echo \"Decrypted env/app/${ENV:-prod}.env → .env\"'",
@@ -29,7 +29,7 @@
     "suppress-product-analytics-export": "tsx src/scripts/suppress-product-analytics-export.ts",
     "purge-soniox-transcription": "tsx src/scripts/purge-soniox-transcription.ts",
     "optional-email:dry-run": "tsx src/scripts/dry-run-setup-reminders.ts",
-    "circular-dependencies": "oxlint -A all --import-plugin -D import/no-cycle src"
+    "circular-dependencies": "oxlint -A all --import-plugin -D import/no-cycle src && node scripts/check-dynamic-cycles.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
@@ -55,6 +55,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "mongodb-memory-server": "^11.4.0",
     "oxlint": "^1.97.0",
     "prettier": "^3.10.2",
