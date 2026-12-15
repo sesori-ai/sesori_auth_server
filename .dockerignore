@@ -6,7 +6,6 @@ dist
 !.git/refs/
 !.git/packed-refs
 .env*
-env/
 keys/
 *.md
 !assets/legal/

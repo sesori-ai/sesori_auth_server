@@ -31,6 +31,15 @@ RUN npm install -g npm@12.2.3
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY assets/legal/ ./assets/legal/
+# sops decrypts env/app/prod.env at startup with SOPS_AGE_KEY (src/lib/encrypted-env.ts). A pinned release binary,
+# checked by sha256; the slim image has no curl, so node fetches it.
+# ponytail: linux amd64 only, which is what App Platform runs.
+RUN node -e 'fetch("https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64").then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))).then((b) => require("fs").writeFileSync("/usr/local/bin/sops", Buffer.from(b)))' \
+    && echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /usr/local/bin/sops" | sha256sum -c - \
+    && chmod 755 /usr/local/bin/sops
+COPY env/app/prod.env ./env/app/prod.env
+# Only the deployed image decrypts the prod env; local runs and tests never do.
+ENV DECRYPT_ENV_FILE=env/app/prod.env
 COPY --from=builder /app/dist ./dist/
 
 USER node

@@ -520,7 +520,18 @@ which queues on this process's heap once the provider applies backpressure.
 
 ## Environment variables
 
-Managed via SOPS-encrypted files in `env/app/`. See `.sops.yaml` for key configuration.
+Managed via the SOPS-encrypted `env/app/prod.env`. See `.sops.yaml` for key configuration.
+
+The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encrypted-env.ts`, opted in by
+`ENV DECRYPT_ENV_FILE` in the Dockerfile), so a new key ships with the code: set it with `sops set` (or
+`npm run env:edit`) in the same PR, and add nothing in DigitalOcean.
+
+- **Deploys:** the image carries the encrypted file and a pinned `sops`. DigitalOcean App Platform holds one secret,
+  `SOPS_AGE_KEY`: the private key of the "DigitalOcean deploy" recipient in `.sops.yaml`, used for nothing else.
+  Without it, startup fails. Variables already set by the platform win over the file.
+- **Locally:** `npm run dev`, `npm start` and the tests never decrypt anything. Only `npm run start:prod` loads the
+  production env, with your own age key file.
+- After adding or removing a recipient in `.sops.yaml`, run `npm run env:update-keys` and commit the env file.
 
 | Variable                       | Description                                                                                                                                                                                 |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

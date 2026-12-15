@@ -9,6 +9,7 @@ log_file="$(mktemp)"
 health_file="$(mktemp)"
 private_key=""
 public_key=""
+sops_dir="$(mktemp -d)"
 
 dump_logs() {
   echo "=== $auth logs ===" >&2
@@ -21,6 +22,7 @@ cleanup() {
   docker rm -f "$auth" "$mongo" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   rm -f "$poll_file" "$log_file" "$health_file" "$private_key" "$public_key"
+  rm -rf "$sops_dir"
 }
 
 finish() {
@@ -49,16 +51,30 @@ analytics_key="$(openssl rand -base64 32)"
 fcm_json="$(printf '{"type":"service_account","project_id":"ci","private_key_id":"ci","private_key":"-----BEGIN PRIVATE KEY-----\\nfake\\n-----END PRIVATE KEY-----\\n","client_email":"ci@example.com","client_id":"1","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","auth_provider_x509_cert_url":"https://www.googleapis.com/oauth2/v1/certs","client_x509_cert_url":"https://www.googleapis.com/robot/v1/metadata/x509/ci","universe_domain":"googleapis.com"}' | base64 | tr -d '\n')"
 session_token="$(openssl rand -hex 32)"
 
+# The server decrypts env/app/prod.env at startup. Swap in a throwaway file encrypted to a throwaway age key, so the
+# smoke run exercises the real decrypt path without production secrets. The -e values below still win over it.
+command -v age-keygen >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null; }
+# Classic X25519 key: newer age-keygen defaults to post-quantum and takes -pq=false; older ones lack the flag.
+age_key="$({ age-keygen -pq=false 2>/dev/null || age-keygen 2>/dev/null; } | grep '^AGE-SECRET-KEY-')"
+age_recipient="$(printf '%s\n' "$age_key" | age-keygen -y)"
+printf 'SMOKE_ENV_DECRYPTED=1\n' > "$sops_dir/smoke.env"
+chmod 755 "$sops_dir" && chmod 644 "$sops_dir/smoke.env"
+docker run --rm -v "$sops_dir:/w:ro" auth-backend:ci sops encrypt --age "$age_recipient" /w/smoke.env > "$sops_dir/prod.env"
+chmod 644 "$sops_dir/prod.env"
+
 if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
   echo "::add-mask::$jwt_private_key"
   echo "::add-mask::$jwt_public_key"
   echo "::add-mask::$analytics_key"
   echo "::add-mask::$fcm_json"
   echo "::add-mask::$session_token"
+  echo "::add-mask::$age_key"
 fi
 
 docker run --rm -d --name "$mongo" --network "$network" mongo:7 >/dev/null
 docker run -d --name "$auth" --network "$network" -p 3001:3001 \
+  -v "$sops_dir/prod.env:/app/env/app/prod.env:ro" \
+  -e SOPS_AGE_KEY="$age_key" \
   -e MONGODB_URI="mongodb://$mongo:27017/auth-ci" \
   -e JWT_PRIVATE_KEY="$jwt_private_key" \
   -e JWT_PUBLIC_KEY="$jwt_public_key" \
