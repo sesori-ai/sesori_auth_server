@@ -39,8 +39,7 @@ npm run env:init
 # Edit production secrets (opens env/app/prod.env in $EDITOR)
 npm run env:edit
 
-# Start locally with production configuration; this can mutate production data.
-# `npm start` is the same now: the server decrypts env/app/prod.env at startup.
+# Start locally with production configuration; this can mutate production data
 npm run start:prod
 ```
 
@@ -523,13 +522,15 @@ which queues on this process's heap once the provider applies backpressure.
 
 Managed via the SOPS-encrypted `env/app/prod.env`. See `.sops.yaml` for key configuration.
 
-The server decrypts `env/app/prod.env` itself at startup (`src/lib/encrypted-env.ts`), so a new key ships with the
-code: set it with `sops set` (or `npm run env:edit`) in the same PR, and add nothing in DigitalOcean.
+The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encrypted-env.ts`, opted in by
+`ENV DECRYPT_ENV_FILE` in the Dockerfile), so a new key ships with the code: set it with `sops set` (or
+`npm run env:edit`) in the same PR, and add nothing in DigitalOcean.
 
 - **Deploys:** the image carries the encrypted file and a pinned `sops`. DigitalOcean App Platform holds one secret,
   `SOPS_AGE_KEY`: the private key of the "DigitalOcean deploy" recipient in `.sops.yaml`, used for nothing else.
-- **Locally:** sops uses your own age key file (`~/.config/sops/age/keys.txt`, or `SOPS_AGE_KEY_FILE`).
-- Without a key, startup fails. Variables already set in the environment (platform, shell) win over the file.
+  Without it, startup fails. Variables already set by the platform win over the file.
+- **Locally:** `npm run dev`, `npm start` and the tests never decrypt anything. Only `npm run start:prod` loads the
+  production env, with your own age key file.
 - After adding or removing a recipient in `.sops.yaml`, run `npm run env:update-keys` and commit the env file.
 
 | Variable                       | Description                                                                                                                                                                                 |

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseSopsDotenv } from "../../src/lib/encrypted-env.js";
+import { loadEncryptedEnv, parseSopsDotenv } from "../../src/lib/encrypted-env.js";
 
 describe("parseSopsDotenv", () => {
   it("keeps each value raw after the first '=', including '#', '=' and escaped newlines", () => {
@@ -10,5 +10,18 @@ describe("parseSopsDotenv", () => {
       ["B", "pa#ss word=x"],
       ["PEM", "-----BEGIN-----\\nabc\\n-----END-----"],
     ]);
+  });
+});
+
+describe("loadEncryptedEnv", () => {
+  it("decrypts nothing unless DECRYPT_ENV_FILE opts in", () => {
+    const env: NodeJS.ProcessEnv = { A: "1" };
+    loadEncryptedEnv({ env });
+    assert.deepEqual(env, { A: "1" });
+  });
+
+  it("fails when DECRYPT_ENV_FILE is set and the file can't be decrypted", () => {
+    const env: NodeJS.ProcessEnv = { DECRYPT_ENV_FILE: "env/app/does-not-exist.env" };
+    assert.throws(() => loadEncryptedEnv({ env }));
   });
 });

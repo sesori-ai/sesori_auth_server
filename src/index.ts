@@ -64,7 +64,7 @@ import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
 async function main() {
-  loadEncryptedEnv({ path: "env/app/prod.env", env: process.env });
+  loadEncryptedEnv({ env: process.env });
   const config = loadConfig();
 
   const dbConnector = new MongoDbConnector({

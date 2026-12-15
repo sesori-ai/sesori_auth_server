@@ -38,6 +38,8 @@ RUN node -e 'fetch("https://github.com/getsops/sops/releases/download/v3.13.3/so
     && echo "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /usr/local/bin/sops" | sha256sum -c - \
     && chmod 755 /usr/local/bin/sops
 COPY env/app/prod.env ./env/app/prod.env
+# Only the deployed image decrypts the prod env; local runs and tests never do.
+ENV DECRYPT_ENV_FILE=env/app/prod.env
 COPY --from=builder /app/dist ./dist/
 
 USER node
