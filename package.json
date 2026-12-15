@@ -13,8 +13,8 @@
     "build": "tsc",
     "dev": "tsx --watch src/index.ts",
     "test": "node --import tsx --test --test-concurrency=1 'tests/**/*.test.ts'",
-    "lint": "eslint src/ tests/",
-    "lint:fix": "eslint --fix src/ tests/",
+    "lint": "oxlint --deny-warnings src tests",
+    "lint:fix": "oxlint --fix --deny-warnings src tests && npm run format",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
     "generate-keys": "bash ./scripts/generate-keys.sh",
@@ -29,7 +29,7 @@
     "suppress-product-analytics-export": "tsx src/scripts/suppress-product-analytics-export.ts",
     "purge-soniox-transcription": "tsx src/scripts/purge-soniox-transcription.ts",
     "optional-email:dry-run": "tsx src/scripts/dry-run-setup-reminders.ts",
-    "circular-dependencies": "madge --circular --ts-config ./tsconfig.json ./src/index.ts"
+    "circular-dependencies": "oxlint -A all --import-plugin -D import/no-cycle src"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
@@ -52,23 +52,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
-    "eslint": "^10.16.0",
-    "eslint-config-prettier": "^10.1.9",
-    "eslint-plugin-prettier": "^5.5.7",
-    "madge": "^8.0.0",
     "mongodb-memory-server": "^11.4.0",
+    "oxlint": "^1.97.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0"
-  },
-  "overrides": {
-    "madge": {
-      "typescript": "$typescript"
-    }
+    "typescript": "~6.0.3"
   }
 }

@@ -289,7 +289,7 @@ Filtering applies to activation reminders too — they send `system_update`, so 
 ## ANTI-PATTERNS
 
 - **No Mongoose / ODM** — raw MongoDB driver only
-- **No `as any`** — TypeScript strict mode, `@typescript-eslint/no-explicit-any: warn`
+- **No `as any`** — TypeScript strict mode, `typescript/no-explicit-any: error`
 - **No unvalidated input** — every request body/param goes through Zod
 - **No plaintext secrets** — `env/app/prod.env` is the SOPS-encrypted production environment. Use `npm run env:edit` to modify it and `npm run start:prod` only when production-backed local execution is explicitly intended.
 - **No ObjectId in services/routes** — string IDs above repository layer, repos convert at boundary
@@ -321,9 +321,9 @@ npm run start:prod             # Start locally with SOPS-decrypted production en
 npm run dev                    # Start with file watching
 npm test                       # Run tests (needs MongoDB)
 npm run build                  # TypeScript compile to dist/
-npm run lint                   # ESLint
+npm run lint                   # Oxlint, including circular imports
 npm run format:check           # Prettier check
-npm run circular-dependencies  # Check for circular imports (madge)
+npm run circular-dependencies  # Check only circular imports in src with Oxlint
 npm run env:init               # First-time SOPS/age setup
 npm run env:edit               # Edit encrypted production env in $EDITOR
 npm run env:update-keys        # Re-encrypt after adding team member
