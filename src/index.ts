@@ -16,6 +16,7 @@ import {
   SONIOX_REST_URL_BY_REGION,
 } from "./types/transcription.js";
 import { loadConfig } from "./config.js";
+import { loadEncryptedEnv } from "./lib/encrypted-env.js";
 import { MongoDbAccessor } from "./db/mongo-db-accessor.js";
 import { MongoDbConnector } from "./db/mongo-db-connector.js";
 import { getBuiltAtUrl, getCommitUrl, readBuiltAt, readCommit } from "./lib/build-info.js";
@@ -63,6 +64,7 @@ import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
 async function main() {
+  loadEncryptedEnv({ path: "env/app/prod.env", env: process.env });
   const config = loadConfig();
 
   const dbConnector = new MongoDbConnector({

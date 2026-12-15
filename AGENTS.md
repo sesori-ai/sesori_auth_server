@@ -291,7 +291,7 @@ Filtering applies to activation reminders too — they send `system_update`, so 
 - **No Mongoose / ODM** — raw MongoDB driver only
 - **No `as any`** — TypeScript strict mode, `@typescript-eslint/no-explicit-any: warn`
 - **No unvalidated input** — every request body/param goes through Zod
-- **No plaintext secrets** — `env/app/prod.env` is the SOPS-encrypted production environment. Use `npm run env:edit` to modify it and `npm run start:prod` only when production-backed local execution is explicitly intended.
+- **No plaintext secrets** — `env/app/prod.env` is the SOPS-encrypted production environment. Use `npm run env:edit` to modify it and `npm start` / `npm run start:prod` only when production-backed local execution is explicitly intended: the server decrypts `env/app/prod.env` at startup, so a new env key ships with the code and needs nothing in DigitalOcean.
 - **No ObjectId in services/routes** — string IDs above repository layer, repos convert at boundary
 - **No environment-driven auth decisions** — `requireAuth` takes `devBypassEnabled` by injection. Never reintroduce a `process.env` check inside the middleware, and never set `AUTH_DEV_BYPASS_ENABLED` on a deployed instance; it disables JWT verification for every route
 - **Never amend commits** — always create new follow-up commits. Amending erases audit trail and makes PR reviews impossible. Force-push is only acceptable for fixing sensitive data leaks.
