@@ -34,20 +34,20 @@
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.9",
-    "@fastify/proxy-addr": "^5.1.3",
+    "@fastify/proxy-addr": "^6.0.0",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/websocket": "^11.3.8",
-    "@google-cloud/bigquery": "^9.6.1",
+    "@google-cloud/bigquery": "^9.7.0",
     "@soniox/node": "^2.6.0",
     "argon2": "^0.45.2",
     "fastify": "^5.12.8",
     "firebase-admin": "^14.5.1",
-    "jose": "^6.2.19",
+    "jose": "^6.3.0",
     "jsonwebtoken": "^9.0.3",
     "lru-cache": "^11.5.4",
-    "mongodb": "^7.9.1",
-    "music-metadata": "^13.0.3",
-    "openai": "^7.65.0",
+    "mongodb": "^7.10.0",
+    "music-metadata": "^13.1.0",
+    "openai": "^7.71.0",
     "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
@@ -61,10 +61,10 @@
     "eslint-plugin-prettier": "^5.5.7",
     "madge": "^8.0.0",
     "mongodb-memory-server": "^11.4.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "madge": {
