@@ -60,6 +60,6 @@
     "oxlint": "^1.97.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.3"
+    "typescript": "~7.0.2"
   }
 }
