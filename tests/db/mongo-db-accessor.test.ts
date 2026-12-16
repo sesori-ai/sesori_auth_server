@@ -42,6 +42,24 @@ describe("indexKeyMatches", () => {
   });
 });
 
+describe("issue report retention index", () => {
+  it("creates a 180 day TTL index on createdAt and recognizes it on a second run", async () => {
+    const ctx = await createTestApp();
+    try {
+      const collection = ctx.dbAccessor.getDb(MongoDbDatabase.Auth).collection(AuthDbCollection.IssueReports);
+      const before = await collection.indexes();
+      const ttl = before.find((index) => indexKeyMatches(index.key, { createdAt: 1 }));
+      assert.equal(ttl?.expireAfterSeconds, 15_552_000);
+
+      await ctx.dbAccessor.ensureIndexes();
+
+      assert.deepEqual(await collection.indexes(), before);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+});
+
 describe("fresh glossary index normalization", () => {
   it("replaces per-word indexes only while the glossary collection is empty", async () => {
     const ctx = await createTestApp();
