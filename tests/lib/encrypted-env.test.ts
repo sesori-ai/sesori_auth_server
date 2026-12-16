@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { loadEncryptedEnv, parseSopsDotenv } from "../../src/lib/encrypted-env.js";
+import { EnvDupResult, loadEncryptedEnv, logEnvDupCheck, parseSopsDotenv } from "../../src/lib/encrypted-env.js";
 
 describe("parseSopsDotenv", () => {
   it("keeps each value raw after the first '=', including '#', '=' and escaped newlines", () => {
@@ -10,6 +10,29 @@ describe("parseSopsDotenv", () => {
       ["B", "pa#ss word=x"],
       ["PEM", "-----BEGIN-----\\nabc\\n-----END-----"],
     ]);
+  });
+});
+
+describe("logEnvDupCheck", () => {
+  it("logs one result per SOPS key and never a value", () => {
+    const lines: string[] = [];
+    logEnvDupCheck({
+      plain: { SAME: "fake-same", DIFF: "fake-plain-diff", PLAIN_ONLY: "fake-plain-only", UNRELATED: "fake-unrelated" },
+      sops: [
+        ["SAME", "fake-same"],
+        ["DIFF", "fake-sops-diff-longer"],
+        ["SOPS_ONLY", "fake-sops-only"],
+        ["PLAIN_ONLY", ""],
+      ],
+      log: (line) => lines.push(line),
+    });
+    assert.deepEqual(lines, [
+      `env-dup-check SAME ${EnvDupResult.match}`,
+      `env-dup-check DIFF ${EnvDupResult.differs}`,
+      `env-dup-check SOPS_ONLY ${EnvDupResult.onlyInSops}`,
+      `env-dup-check PLAIN_ONLY ${EnvDupResult.onlyInPlain}`,
+    ]);
+    assert.ok(lines.every((line) => !line.includes("fake-")));
   });
 });
 

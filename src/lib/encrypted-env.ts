@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 /**
  * The prod env lives encrypted in git. Only the deployed image opts in, by setting DECRYPT_ENV_FILE (Dockerfile), so
@@ -12,9 +13,51 @@ export function loadEncryptedEnv(args: { env: NodeJS.ProcessEnv }): void {
     return;
   }
   const decrypted = execFileSync("sops", ["decrypt", path], { stdio: ["ignore", "pipe", "inherit"] });
-  for (const [key, value] of parseSopsDotenv({ text: decrypted.toString("utf8") })) {
+  const entries = parseSopsDotenv({ text: decrypted.toString("utf8") });
+  // ponytail: temporary env-dup-check; remove once the duplicate DigitalOcean plain env vars are deleted.
+  logEnvDupCheck({ plain: args.env, sops: entries, log: console.log });
+  for (const [key, value] of entries) {
     args.env[key] ??= value;
   }
+}
+
+export const EnvDupResult = {
+  match: "match",
+  differs: "differs",
+  onlyInSops: "only-in-sops",
+  onlyInPlain: "only-in-plain",
+} as const;
+export type EnvDupResult = (typeof EnvDupResult)[keyof typeof EnvDupResult];
+
+/**
+ * Temporary: compares each SOPS key with the plain env value set before SOPS is applied, so the duplicate plain vars
+ * can be deleted safely. Logs key names and results only, never values, and never fails startup.
+ */
+export function logEnvDupCheck(args: {
+  plain: NodeJS.ProcessEnv;
+  sops: Array<[string, string]>;
+  log: (line: string) => void;
+}): void {
+  try {
+    for (const [key, sopsValue] of args.sops) {
+      args.log(`env-dup-check ${key} ${compareEnvValue({ plain: args.plain[key], sops: sopsValue })}`);
+    }
+  } catch {
+    // The error could quote a value, so only the fact is logged.
+    args.log("env-dup-check error");
+  }
+}
+
+function compareEnvValue(args: { plain: string | undefined; sops: string }): EnvDupResult {
+  const plain = args.plain ?? "";
+  if (plain === "" && args.sops !== "") {
+    return EnvDupResult.onlyInSops;
+  }
+  if (args.sops === "" && plain !== "") {
+    return EnvDupResult.onlyInPlain;
+  }
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(plain), digest(args.sops)) ? EnvDupResult.match : EnvDupResult.differs;
 }
 
 /**
