@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { EnvDupResult, loadEncryptedEnv, logEnvDupCheck, parseSopsDotenv } from "../../src/lib/encrypted-env.js";
+import {
+  applySopsEntries,
+  EnvDupResult,
+  loadEncryptedEnv,
+  logEnvDupCheck,
+  parseSopsDotenv,
+} from "../../src/lib/encrypted-env.js";
 
 describe("parseSopsDotenv", () => {
   it("keeps each value raw after the first '=', including '#', '=' and escaped newlines", () => {
@@ -33,6 +39,21 @@ describe("logEnvDupCheck", () => {
       `env-dup-check PLAIN_ONLY ${EnvDupResult.onlyInPlain}`,
     ]);
     assert.ok(lines.every((line) => !line.includes("fake-")));
+  });
+
+  it("still applies the SOPS values when the logger always throws", () => {
+    const env: NodeJS.ProcessEnv = { SAME: "fake-plain" };
+    applySopsEntries({
+      env,
+      entries: [
+        ["SAME", "fake-sops"],
+        ["SOPS_ONLY", "fake-sops-only"],
+      ],
+      log: () => {
+        throw new Error("log failed");
+      },
+    });
+    assert.deepEqual(env, { SAME: "fake-plain", SOPS_ONLY: "fake-sops-only" });
   });
 });
 

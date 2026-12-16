@@ -13,10 +13,18 @@ export function loadEncryptedEnv(args: { env: NodeJS.ProcessEnv }): void {
     return;
   }
   const decrypted = execFileSync("sops", ["decrypt", path], { stdio: ["ignore", "pipe", "inherit"] });
-  const entries = parseSopsDotenv({ text: decrypted.toString("utf8") });
+  applySopsEntries({ env: args.env, entries: parseSopsDotenv({ text: decrypted.toString("utf8") }), log: console.log });
+}
+
+/** Applies the decrypted entries without overriding variables that are already set. */
+export function applySopsEntries(args: {
+  env: NodeJS.ProcessEnv;
+  entries: Array<[string, string]>;
+  log: (line: string) => void;
+}): void {
   // ponytail: temporary env-dup-check; remove once the duplicate DigitalOcean plain env vars are deleted.
-  logEnvDupCheck({ plain: args.env, sops: entries, log: console.log });
-  for (const [key, value] of entries) {
+  logEnvDupCheck({ plain: args.env, sops: args.entries, log: args.log });
+  for (const [key, value] of args.entries) {
     args.env[key] ??= value;
   }
 }
@@ -44,7 +52,11 @@ export function logEnvDupCheck(args: {
     }
   } catch {
     // The error could quote a value, so only the fact is logged.
-    args.log("env-dup-check error");
+    try {
+      args.log("env-dup-check error");
+    } catch {
+      // ponytail: logging itself failed; the temporary check must never interrupt startup.
+    }
   }
 }
 
