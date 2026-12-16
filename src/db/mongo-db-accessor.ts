@@ -92,6 +92,8 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
         { spec: { userId: 1, submissionId: 1 }, options: { unique: true } },
         // The startup sweep: unmirrored reports (`githubIssueNumber: null`) with an expired lease.
         { spec: { githubIssueNumber: 1, mirrorClaimedUntil: 1 } },
+        // Reports are deleted 180 days after creation, as the privacy policy states.
+        { spec: { createdAt: 1 }, options: { expireAfterSeconds: 180 * 24 * 60 * 60 } },
       ],
       [AuthDbCollection.ProductAnalyticsEvents]: [
         // Makes a retry idempotent. The userKey prefix also serves the privacy deleteMany.

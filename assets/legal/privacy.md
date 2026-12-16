@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 10, 2026_
+_Last updated: December 16, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, project-scoped glossary features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -90,8 +90,12 @@ The Sesori desktop app sends these same account-linked product analytics events 
 - emails you send us
 - attachments, logs, screenshots, or descriptions you provide in support requests
 - our support responses and related internal notes
+- issue reports you send from the app: the title and description you write (common personal data in them, such as your home folder path, email addresses and tokens, is removed on your device before sending), where the report came from (Settings or an agent draft), your platform, whether you want us to contact you, and a random report ID
+- if you choose to attach them: the app and operating system versions, and for a report an agent drafted, the Bridge and coding-agent versions and a log excerpt of up to 16,000 characters, which you see before sending
 
-Support is currently provided by email only.
+Apart from what you write or choose to include yourself, issue reports never include attachments, screenshots, device identifiers, your IP address or crash logs. We store each report with your account, and we copy it, without your account ID or email address, into a private issue tracker hosted by GitHub.
+
+Support is provided by email and through in-app issue reports.
 
 ### 3.7 Voice recordings and transcripts
 
@@ -224,6 +228,7 @@ We use service providers, analytics providers, attribution providers, and advert
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | DigitalOcean, LLC                      | Hosting, infrastructure, and databases, including project glossary storage                                                                                                  | European Union (Sesori-controlled servers are currently EU-hosted); provider headquartered in the United States |
 | Cloudflare, Inc.                       | Reverse proxy, DNS, security edge services, and related network infrastructure                                                                                            | Global edge network; provider headquartered in the United States                                                |
+| GitHub, Inc. (a Microsoft company)     | Private issue tracking for in-app issue reports, without your account ID or email address                                                                                 | United States                                                                                                   |
 | OpenAI, L.L.C.                         | Voice transcription and short text feature processing, including glossary context supplied with a voice request                                                            | United States                                                                                                   |
 | Soniox, Inc.                           | Voice transcription, including glossary context supplied with a voice request                                                                                              | United States (US regional project)                                                                              |
 | Google LLC (Firebase, Google Cloud, and Google Analytics) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, Remote Config, and Crashlytics                          | United States and Google global infrastructure                                                                  |
@@ -289,6 +294,7 @@ Indicative retention practices:
 - **Curated product analytics data**: minimized pseudonymous event facts are retained for up to 14 months; routine product and dashboard viewers cannot access raw analytics datasets or pseudonymous account keys
 - **Crash and diagnostic data**: retained according to vendor settings and our operational needs, typically up to 90 days for crash and error reports
 - **Support communications**: retained for up to 24 months after the issue is resolved, and longer where reasonably needed for follow-up, legal, security, or compliance reasons
+- **In-app issue reports**: retained for up to 180 days in our operational database; the copy in our private issue tracker is deleted 12 months after the issue is closed. Deleting your account within those 180 days removes both; after that, the tracker copy can no longer be linked to your account and is deleted on the 12-month schedule
 - **Server and security logs**: retained for a limited period typically up to 90 days, subject to extension where needed for security investigation or legal compliance
 
 When retention is no longer justified, we delete, anonymize, or aggregate the data where feasible.
