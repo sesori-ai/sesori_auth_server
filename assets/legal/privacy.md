@@ -93,7 +93,7 @@ The Sesori desktop app sends these same account-linked product analytics events 
 - issue reports you send from the app: the title and description you write (common personal data in them, such as your home folder path, email addresses and tokens, is removed on your device before sending), where the report came from (Settings or an agent draft), your platform, whether you want us to contact you, and a random report ID
 - if you choose to attach them: the app and operating system versions, and for a report an agent drafted, the Bridge and coding-agent versions and a log excerpt of up to 16,000 characters, which you see before sending
 
-Issue reports never include attachments, screenshots, device identifiers, your IP address or crash logs. We store each report with your account, and we copy it, without your account ID or email address, into a private issue tracker hosted by GitHub.
+Apart from what you write or choose to include yourself, issue reports never include attachments, screenshots, device identifiers, your IP address or crash logs. We store each report with your account, and we copy it, without your account ID or email address, into a private issue tracker hosted by GitHub.
 
 Support is provided by email and through in-app issue reports.
 
@@ -294,7 +294,7 @@ Indicative retention practices:
 - **Curated product analytics data**: minimized pseudonymous event facts are retained for up to 14 months; routine product and dashboard viewers cannot access raw analytics datasets or pseudonymous account keys
 - **Crash and diagnostic data**: retained according to vendor settings and our operational needs, typically up to 90 days for crash and error reports
 - **Support communications**: retained for up to 24 months after the issue is resolved, and longer where reasonably needed for follow-up, legal, security, or compliance reasons
-- **In-app issue reports**: retained for up to 180 days in our operational database; the copy in our private issue tracker is deleted 12 months after the issue is closed. Deleting your account removes both
+- **In-app issue reports**: retained for up to 180 days in our operational database; the copy in our private issue tracker is deleted 12 months after the issue is closed. Deleting your account within those 180 days removes both; after that, the tracker copy can no longer be linked to your account and is deleted on the 12-month schedule
 - **Server and security logs**: retained for a limited period typically up to 90 days, subject to extension where needed for security investigation or legal compliance
 
 When retention is no longer justified, we delete, anonymize, or aggregate the data where feasible.
