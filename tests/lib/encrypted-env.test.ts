@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Decrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import {
   applySopsEntries,
   EnvDupResult,
   loadEncryptedEnv,
   logEnvDupCheck,
-  logEnvExport,
   parseSopsDotenv,
 } from "../../src/lib/encrypted-env.js";
 
@@ -56,56 +54,6 @@ describe("logEnvDupCheck", () => {
       },
     });
     assert.deepEqual(env, { SAME: "fake-plain", SOPS_ONLY: "fake-sops-only" });
-  });
-});
-
-describe("logEnvExport", () => {
-  it("logs an age ciphertext of the exact plain value for differing and plain-only keys only", async () => {
-    const identity = await generateX25519Identity();
-    const plain = {
-      SAME: "fake-same",
-      DIFF: "fake-plain-diff=x #y\nz",
-      PLAIN_ONLY: "fake-plain-only",
-      ALLOWED_REDIRECT_URIS: "fake-redirect",
-      ACTIVATION_REMINDERS_ENABLED: "fake-reminders",
-    };
-    const lines: string[] = [];
-    await logEnvExport({
-      plain,
-      sops: [
-        ["SAME", "fake-same"],
-        ["DIFF", "fake-sops-diff"],
-        ["SOPS_ONLY", "fake-sops-only"],
-        ["PLAIN_ONLY", ""],
-        ["ALLOWED_REDIRECT_URIS", "fake-redirect-sops"],
-        ["ACTIVATION_REMINDERS_ENABLED", ""],
-      ],
-      recipient: await identityToRecipient(identity),
-      log: (line) => lines.push(line),
-    });
-
-    assert.deepEqual(
-      lines.map((line) => line.split(" ").slice(0, 2).join(" ")),
-      ["env-export DIFF", "env-export PLAIN_ONLY"],
-    );
-    assert.ok(lines.every((line) => !line.includes("fake-") && line.split(" ").length === 3));
-    const decrypter = new Decrypter();
-    decrypter.addIdentity(identity);
-    const decrypted = await Promise.all(
-      lines.map((line) => decrypter.decrypt(Buffer.from(line.split(" ")[2] ?? "", "base64"), "text")),
-    );
-    assert.deepEqual(decrypted, [plain.DIFF, plain.PLAIN_ONLY]);
-  });
-
-  it("logs only a fallback line when encryption fails", async () => {
-    const lines: string[] = [];
-    await logEnvExport({
-      plain: { DIFF: "fake-plain" },
-      sops: [["DIFF", "fake-sops"]],
-      recipient: "not-a-recipient",
-      log: (line) => lines.push(line),
-    });
-    assert.deepEqual(lines, ["env-export error"]);
   });
 });
 

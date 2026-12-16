@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { Encrypter } from "age-encryption";
 
 /**
  * The prod env lives encrypted in git. Only the deployed image opts in, by setting DECRYPT_ENV_FILE (Dockerfile), so
@@ -25,8 +24,6 @@ export function applySopsEntries(args: {
 }): void {
   // ponytail: temporary env-dup-check; remove once the duplicate DigitalOcean plain env vars are deleted.
   logEnvDupCheck({ plain: args.env, sops: args.entries, log: args.log });
-  // ponytail: temporary env-export; remove with env-dup-check once the plain values are copied into SOPS.
-  void logEnvExport({ plain: { ...args.env }, sops: args.entries, recipient: ENV_EXPORT_RECIPIENT, log: args.log });
   for (const [key, value] of args.entries) {
     args.env[key] ??= value;
   }
@@ -59,48 +56,6 @@ export function logEnvDupCheck(args: {
       args.log("env-dup-check error");
     } catch {
       // ponytail: logging itself failed; the temporary check must never interrupt startup.
-    }
-  }
-}
-
-/** One-off age key held by the owner; only its private half can read the env-export lines. */
-export const ENV_EXPORT_RECIPIENT = "age199e8qtn3mng9sr26esl007vxclcjan0rp3l6rslg4pqdwrquaugqmwxn49";
-
-/** Already set in SOPS by hand, so their plain values aren't exported. */
-const ENV_EXPORT_SKIPPED_KEYS: ReadonlySet<string> = new Set(["ALLOWED_REDIRECT_URIS", "ACTIVATION_REMINDERS_ENABLED"]);
-
-/**
- * Temporary: for each SOPS key whose plain value is the one in use (differs, only-in-plain), logs
- * `env-export <KEY> <base64 age ciphertext>` so the owner can copy it into SOPS. Logs nothing else about values, never
- * changes the env, and never rejects.
- */
-export async function logEnvExport(args: {
-  plain: NodeJS.ProcessEnv;
-  sops: Array<[string, string]>;
-  recipient: string;
-  log: (line: string) => void;
-}): Promise<void> {
-  try {
-    const encrypter = new Encrypter();
-    encrypter.addRecipient(args.recipient);
-    for (const [key, sopsValue] of args.sops) {
-      const plain = args.plain[key];
-      if (!plain || ENV_EXPORT_SKIPPED_KEYS.has(key)) {
-        continue;
-      }
-      const result = compareEnvValue({ plain, sops: sopsValue });
-      if (result !== EnvDupResult.differs && result !== EnvDupResult.onlyInPlain) {
-        continue;
-      }
-      const ciphertext = await encrypter.encrypt(plain);
-      args.log(`env-export ${key} ${Buffer.from(ciphertext).toString("base64")}`);
-    }
-  } catch {
-    // The error could quote a value, so only the fact is logged.
-    try {
-      args.log("env-export error");
-    } catch {
-      // ponytail: logging itself failed; the temporary export must never interrupt startup.
     }
   }
 }
