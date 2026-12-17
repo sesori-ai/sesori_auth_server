@@ -12,6 +12,7 @@ import { OAuthAccountRepository } from "../repositories/oauth-account-repo.js";
 import { PasswordAccountRepository } from "../repositories/password-account-repo.js";
 import { UserRepository } from "../repositories/user-repo.js";
 import type { User } from "../models/documents.js";
+import type { UserProfile } from "../models/api.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 import type { BridgeService } from "./bridge-service.js";
 import { TokenService } from "./token-service.js";
@@ -21,12 +22,7 @@ import jwt from "jsonwebtoken";
 type AuthTokensResult = {
   accessToken: string;
   refreshToken: string;
-  user: {
-    id: string;
-    provider: string;
-    providerUserId: string;
-    providerUsername: string | null;
-  };
+  user: UserProfile;
 };
 
 type AuthResult = AuthTokensResult & {
@@ -128,6 +124,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: account.userId.toHexString(),
         providerUsername: account.email,
+        email: account.email,
         tokenVersion: user.tokenVersion ?? 0,
       }),
       accountStatus: AccountStatus.Existing,
@@ -164,6 +161,7 @@ export class AuthService {
         provider: params.provider,
         providerUserId: params.providerUserId,
         providerUsername: account.providerUsername,
+        email: account.email ?? null,
         tokenVersion,
       }),
       accountStatus: isNewUser ? AccountStatus.Created : AccountStatus.Existing,
@@ -175,6 +173,7 @@ export class AuthService {
     provider: string;
     providerUserId: string;
     providerUsername: string | null;
+    email: string | null;
     tokenVersion: number;
   }): AuthTokensResult {
     const accessToken = this.#tokenService.signAccessToken({
@@ -195,6 +194,7 @@ export class AuthService {
         provider: params.provider,
         providerUserId: params.providerUserId,
         providerUsername: params.providerUsername,
+        email: params.email,
       },
     };
   }
@@ -251,6 +251,7 @@ export class AuthService {
         provider: oauthAccount.provider,
         providerUserId: oauthAccount.providerUserId,
         providerUsername: oauthAccount.providerUsername,
+        email: oauthAccount.email ?? null,
         tokenVersion: user.tokenVersion,
       });
     }
@@ -261,6 +262,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: userId,
         providerUsername: passwordAccount.email,
+        email: passwordAccount.email,
         tokenVersion: user.tokenVersion,
       });
     }
@@ -285,12 +287,7 @@ export class AuthService {
     await this.logoutUser(userId);
   }
 
-  async findUserAuthProfile(userId: string): Promise<{
-    id: string;
-    provider: string;
-    providerUserId: string;
-    providerUsername: string | null;
-  } | null> {
+  async findUserAuthProfile(userId: string): Promise<UserProfile | null> {
     const [user, oauthAccount, passwordAccount] = await Promise.all([
       this.#userRepo.findById(userId),
       this.#oauthAccountRepo.findByUserId(userId),
@@ -307,6 +304,7 @@ export class AuthService {
         provider: oauthAccount.provider,
         providerUserId: oauthAccount.providerUserId,
         providerUsername: oauthAccount.providerUsername,
+        email: oauthAccount.email ?? null,
       };
     }
 
@@ -316,6 +314,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: userId,
         providerUsername: passwordAccount.email,
+        email: passwordAccount.email,
       };
     }
 

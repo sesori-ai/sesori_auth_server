@@ -60,6 +60,8 @@ import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
+import { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
+import { ResendEmailClient } from "./clients/resend-email-client.js";
 import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
@@ -286,6 +288,11 @@ async function main() {
     dailyUsageRepo,
     model: config.OPENAI_METADATA_MODEL,
   });
+  const desktopLinkEmailService = new DesktopLinkEmailService({
+    authService,
+    dailyUsageRepo,
+    sender: new ResendEmailClient({ apiKey: config.RESEND_API_KEY, from: config.TRANSACTIONAL_EMAIL_FROM }),
+  });
   const installScriptService = new InstallScriptService();
   const [termsText, privacyText, cookiesText] = await Promise.all([
     readFile(getLegalDocumentUrl(import.meta.url, "terms"), "utf8"),
@@ -302,6 +309,7 @@ async function main() {
     voiceService,
     glossaryService,
     sessionMetadataService,
+    desktopLinkEmailService,
     installScriptService,
     legalDocumentService,
     deviceTokenRepo,

@@ -62,6 +62,8 @@ function createTestConfig(): Config {
     ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n",
     ISSUE_REPORTS_GITHUB_INSTALLATION_ID: "2",
     ISSUE_REPORTS_GITHUB_REPO: "sesori-ai/issue-reports",
+    RESEND_API_KEY: "re_test",
+    TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     RELAY_WEBHOOK_SECRET: "test-relay-secret",
     CLIENT_IP_SOURCE: ClientIpSource.Socket,
     CLOUDFLARE_INGRESS_CIDRS: undefined,

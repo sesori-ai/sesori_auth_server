@@ -53,6 +53,9 @@ import { DeviceKeyService } from "../../src/services/device-key-service.js";
 import { IssueReportService } from "../../src/services/issue-report-service.js";
 import type { GithubIssueCreator } from "../../src/clients/github-issues-client.js";
 import { FakeGithubIssues } from "./fake-github-issues.js";
+import { FakeEmailSender } from "./fake-email-sender.js";
+import type { TransactionalEmailSender } from "../../src/clients/resend-email-client.js";
+import { DesktopLinkEmailService } from "../../src/services/desktop-link-email-service.js";
 import type { OptionalEmailUnsubscribeService } from "../../src/services/optional-email-unsubscribe-service.js";
 import type { OptionalEmailWebhookService } from "../../src/services/optional-email-webhook-service.js";
 import type { ResendWebhookVerifier } from "../../src/services/resend-webhook-verifier.js";
@@ -81,7 +84,12 @@ export type TestContext = {
   appClientPresenceService: AppClientPresenceService;
   glossaryService: GlossaryService;
   cleanup: () => Promise<void>;
-  createUser: (opts?: { provider?: string; providerUserId?: string; createdAt?: Date }) => Promise<TestUser>;
+  createUser: (opts?: {
+    provider?: string;
+    providerUserId?: string;
+    createdAt?: Date;
+    email?: string | null;
+  }) => Promise<TestUser>;
   createExpiredRefreshToken: (userId: string) => string;
   createExpiredAccessToken: (opts: { userId: string; provider: string; providerUserId: string }) => string;
 };
@@ -101,6 +109,7 @@ export type TestAppOverrides = {
   appClientPresenceService?: AppClientPresenceService;
   settingsService?: SettingsService;
   issueReportGithub?: GithubIssueCreator;
+  emailSender?: TransactionalEmailSender;
   glossaryService?: GlossaryService;
   voiceService?: VoiceService;
   realtimeService?: RealtimeRouteService;
@@ -161,6 +170,8 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     "-----BEGIN PRIVATE KEY-----\ntestkey\n-----END PRIVATE KEY-----\n";
   process.env.ISSUE_REPORTS_GITHUB_INSTALLATION_ID ??= "2";
   process.env.ISSUE_REPORTS_GITHUB_REPO ??= "sesori-ai/issue-reports-test";
+  process.env.RESEND_API_KEY ??= "re_test";
+  process.env.TRANSACTIONAL_EMAIL_FROM ??= "Sesori <hello@example.com>";
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
@@ -267,6 +278,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     });
   const sessionMetadataService =
     overrides?.sessionMetadataService ?? new SessionMetadataService({ openai, dailyUsageRepo, model: "gpt-4o-mini" });
+  const desktopLinkEmailService = new DesktopLinkEmailService({
+    authService,
+    dailyUsageRepo,
+    sender: overrides?.emailSender ?? new FakeEmailSender(),
+  });
   const installScriptService = overrides?.installScriptService ?? new InstallScriptService();
   const legalDocumentService =
     overrides?.legalDocumentService ??
@@ -284,6 +300,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     voiceService,
     glossaryService,
     sessionMetadataService,
+    desktopLinkEmailService,
     installScriptService,
     legalDocumentService,
     deviceTokenRepo,
@@ -322,7 +339,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   await app.ready();
 
   async function createUser(
-    opts: { provider?: string; providerUserId?: string; createdAt?: Date } = {},
+    opts: { provider?: string; providerUserId?: string; createdAt?: Date; email?: string | null } = {},
   ): Promise<TestUser> {
     const provider = opts.provider ?? "github";
     const providerUserId = opts.providerUserId ?? new ObjectId().toHexString();
@@ -345,6 +362,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
       provider,
       providerUserId,
       providerUsername: `testuser_${userId.toHexString()}`,
+      ...(opts.email === undefined ? {} : { email: opts.email }),
       createdAt: now,
       updatedAt: now,
     });

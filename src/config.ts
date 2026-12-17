@@ -130,6 +130,12 @@ const baseConfigSchema = z.object({
       "OPTIONAL_EMAIL_UNSUBSCRIBE_SIGNING_SECRET must be at least 32 bytes",
     )
     .optional(),
+  // Resend sends transactional email the user asked for (the desktop link).
+  // The from address must be on a domain verified in the same Resend account.
+  RESEND_API_KEY: z.string().min(1, "RESEND_API_KEY is required"),
+  TRANSACTIONAL_EMAIL_FROM: z
+    .string()
+    .regex(/@/, "TRANSACTIONAL_EMAIL_FROM must be an address, optionally as 'Name <address>'"),
   OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required"),
   OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
   OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-5-nano"),
