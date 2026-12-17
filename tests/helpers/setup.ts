@@ -55,6 +55,7 @@ import type { GithubIssueCreator } from "../../src/clients/github-issues-client.
 import { FakeGithubIssues } from "./fake-github-issues.js";
 import { FakeEmailSender } from "./fake-email-sender.js";
 import type { TransactionalEmailSender } from "../../src/clients/resend-email-client.js";
+import { OptionalEmailRecipientRepository } from "../../src/repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "../../src/services/desktop-link-email-service.js";
 import type { OptionalEmailUnsubscribeService } from "../../src/services/optional-email-unsubscribe-service.js";
 import type { OptionalEmailWebhookService } from "../../src/services/optional-email-webhook-service.js";
@@ -264,7 +265,14 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     preferenceService: productAnalyticsPreferenceService,
     eventRepo: new ProductAnalyticsEventRepository({ accessor: dbAccessor }),
   });
-  const authService = new AuthService({ tokenService, userRepo, oauthAccountRepo, passwordAccountRepo, bridgeService });
+  const authService = new AuthService({
+    tokenService,
+    userRepo,
+    oauthAccountRepo,
+    passwordAccountRepo,
+    bridgeService,
+    emailResolver: new OptionalEmailRecipientRepository(dbAccessor),
+  });
   const glossaryService = overrides?.glossaryService ?? new GlossaryService({ glossaryRepo, bridgeRepo });
   const voiceService =
     overrides?.voiceService ??

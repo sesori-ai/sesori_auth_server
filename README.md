@@ -107,7 +107,9 @@ the flow if polling then reports `expired`.
 
 Every `user` object (sign-in replies, `/auth/refresh`, `/auth/session/status` and `/auth/me`) carries `email`: the
 account's own address, or `null` when the provider never shared one (for example a GitHub account with a private
-email). Released clients ignore the extra key.
+email) or the account's addresses disagree. It is read through the optional-email recipient resolver, so a legacy Apple
+account that holds its address only in `providerUsername` resolves too; no other provider's username counts. Released
+clients ignore the extra key.
 
 ### Desktop link email
 

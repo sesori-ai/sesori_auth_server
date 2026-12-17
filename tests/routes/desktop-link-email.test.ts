@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { ObjectId } from "mongodb";
-import type { PasswordAccount, User } from "../../src/models/documents.js";
+import type { OAuthAccount, PasswordAccount, User } from "../../src/models/documents.js";
 import {
   DESKTOP_DOWNLOAD_URL,
   MAC_LINUX_INSTALL_COMMAND,
@@ -108,6 +108,46 @@ describe("POST /desktop-link/email", () => {
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.json(), { email: "pw@example.com" });
     assert.ok(sender.sent[0]?.text.includes("Sign in with your email and password as you did on your phone."));
+  });
+
+  // Released Apple sign-ins stored the email claim only in providerUsername,
+  // and later Apple tokens omit it, so the stored shape never repairs itself.
+  async function storeUsernameOnly(args: { userId: string; providerUsername: string }) {
+    await ctx.dbAccessor
+      .getCollection<OAuthAccount>(MongoDbDatabase.Auth, AuthDbCollection.OAuthAccounts)
+      .updateOne(
+        { userId: new ObjectId(args.userId) },
+        { $set: { providerUsername: args.providerUsername }, $unset: { email: "" } },
+      );
+  }
+
+  it("resolves a legacy Apple account's address from providerUsername on the route and /auth/me", async () => {
+    const user = await ctx.createUser({ provider: "apple" });
+    await storeUsernameOnly({ userId: user.userId, providerUsername: "Legacy@Example.test" });
+
+    const res = await postEmailLink(user.accessToken);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json(), { email: "legacy@example.test" });
+    assert.equal(sender.sent[0]?.to, "legacy@example.test");
+    assert.ok(sender.sent[0]?.text.includes("Sign in with Apple as you did on your phone."));
+
+    const me = await ctx.app.inject({
+      method: "GET",
+      url: "/auth/me",
+      headers: { authorization: `Bearer ${user.accessToken}` },
+    });
+    assert.equal(me.statusCode, 200);
+    assert.equal(me.json().user.email, "legacy@example.test");
+  });
+
+  it("never treats another provider's address-like username as its email", async () => {
+    const user = await ctx.createUser({ provider: "github" });
+    await storeUsernameOnly({ userId: user.userId, providerUsername: "looks@like.an.address" });
+
+    const res = await postEmailLink(user.accessToken);
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(sender.sent.length, 0);
   });
 
   it("refuses with 409 when the account has no email, without using the daily cap", async () => {
