@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { describe, it } from "node:test";
+import { WebSocketServer } from "ws";
+import { createSonioxRealtimeSdk } from "../../src/clients/soniox-realtime-sdk-factory.js";
 import {
   SonioxRealtimeClient,
   type SonioxRealtimeSdkSession,
@@ -8,6 +11,7 @@ import {
   RealtimeAudioEncoding,
   RealtimeTranscriptionFailure,
   RealtimeTranscriptionFailureReason,
+  SonioxRegion,
 } from "../../src/types/transcription.js";
 
 type EventName = "result" | "error" | "finished";
@@ -81,6 +85,53 @@ function createClient(session: FakeRealtimeSession): SonioxRealtimeClient {
 }
 
 describe("SonioxRealtimeClient", () => {
+  it("sends the Soniox key only in the WebSocket upgrade header", { timeout: 5_000 }, async (t) => {
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    t.after(() => {
+      for (const socket of server.clients) {
+        socket.terminate();
+      }
+      server.close();
+    });
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const firstMessage = new Promise<{ authorization?: string; frame: string }>((resolve) => {
+      server.once("connection", (socket, request) => {
+        socket.once("message", (data) =>
+          resolve({ authorization: request.headers.authorization, frame: data.toString() }),
+        );
+      });
+    });
+
+    const apiKey = "soniox-loopback-test-only";
+    const client = new SonioxRealtimeClient({
+      sdk: createSonioxRealtimeSdk({
+        api_key: apiKey,
+        region: SonioxRegion.Us,
+        base_url: `http://127.0.0.1:${address.port}`,
+        realtime: { ws_base_url: `ws://127.0.0.1:${address.port}/transcribe-websocket` },
+      }),
+      model: "stt-rt-v6",
+      connectTimeoutMs: 2_000,
+    });
+    const session = await client.connect({
+      audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
+      terms: [],
+      maxAudioDurationMs: 1_000,
+      onEvent: () => {},
+    });
+    t.after(() => session.close());
+
+    const { authorization, frame } = await firstMessage;
+    assert.equal(authorization, `Bearer ${apiKey}`);
+    const start: unknown = JSON.parse(frame);
+    assert.ok(start && typeof start === "object");
+    assert.partialDeepStrictEqual(start, { model: "stt-rt-v6" });
+    assert.equal(Object.hasOwn(start, "api_key"), false);
+    assert.equal(frame.includes(apiKey), false);
+  });
+
   it("configures the official realtime stt session with server-owned settings", async () => {
     const session = new FakeRealtimeSession(null, null);
     const events: unknown[] = [];
