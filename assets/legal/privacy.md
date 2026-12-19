@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 16, 2026_
+_Last updated: December 17, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, project-scoped glossary features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -189,6 +189,7 @@ We use personal data for the following purposes:
 - attributing installs and re-engagements and measuring advertising or acquisition campaign performance
 - creating, excluding, measuring, or finding similar advertising audiences where permitted by law
 - communicating with you about the Service, including support and operational notices
+- sending an email you ask for in the app, such as the link to set up Sesori on your computer, only to your own sign-in address
 - complying with legal obligations, enforcing our terms, and protecting our rights, users, systems, and providers
 
 We use account-linked product analytics data solely to understand and improve Sesori. We do not use the restricted product analytics events described in Section 3.5 for advertising or disclose those events to business partners for their independent use. This limitation does not apply to the separate website analytics, mobile attribution, or advertising audience processing described in Sections 3.9 through 3.11. Google, Meta, Singular, and configured advertising partners process that separate data for the measurement, attribution, audience, and advertising purposes disclosed in this Privacy Policy.
@@ -231,6 +232,7 @@ We use service providers, analytics providers, attribution providers, and advert
 | GitHub, Inc. (a Microsoft company)     | Private issue tracking for in-app issue reports, without your account ID or email address                                                                                 | United States                                                                                                   |
 | OpenAI, L.L.C.                         | Voice transcription and short text feature processing, including glossary context supplied with a voice request                                                            | United States                                                                                                   |
 | Soniox, Inc.                           | Voice transcription, including glossary context supplied with a voice request                                                                                              | United States (US regional project)                                                                              |
+| Resend (Plus Five Five, Inc.)          | Sending the emails you ask for in the app, only to your own sign-in address                                                                                                | United States                                                                                                   |
 | Google LLC (Firebase, Google Cloud, and Google Analytics) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, Remote Config, and Crashlytics                          | United States and Google global infrastructure                                                                  |
 | Meta Platforms Ireland Limited and Meta Platforms, Inc. | Meta Pixel, advertising measurement and optimization, Customer List Custom Audiences, Lookalike Audiences, and related Meta advertising services                          | European Union, United States, and Meta global infrastructure                                                    |
 | Singular Labs, Inc.                    | Mobile install and re-engagement attribution, campaign analytics, deep linking, fraud prevention, and configured advertising-partner postbacks                             | United States and Singular global infrastructure                                                                |
