@@ -310,7 +310,13 @@ describe("GitHub OAuth routes", () => {
       const body = callbackRes.json<{
         accessToken: string;
         refreshToken: string;
-        user: { id: string; provider: string; providerUserId: string; providerUsername: string | null };
+        user: {
+          id: string;
+          provider: string;
+          providerUserId: string;
+          providerUsername: string | null;
+          email: string | null;
+        };
       }>();
       assert.ok(body.accessToken, "Should return access token");
       assert.ok(body.refreshToken, "Should return refresh token");
@@ -318,8 +324,15 @@ describe("GitHub OAuth routes", () => {
       assert.equal(body.user.provider, "github");
       assert.equal(body.user.providerUserId, FAKE_IDENTITY.providerUserId);
       assert.equal(body.user.providerUsername, FAKE_IDENTITY.providerUsername);
+      assert.equal(body.user.email, FAKE_IDENTITY.email);
       assert.deepEqual(Object.keys(body).sort(), ["accessToken", "refreshToken", "user"]);
-      assert.deepEqual(Object.keys(body.user).sort(), ["id", "provider", "providerUserId", "providerUsername"]);
+      assert.deepEqual(Object.keys(body.user).sort(), [
+        "email",
+        "id",
+        "provider",
+        "providerUserId",
+        "providerUsername",
+      ]);
 
       const storedUser = await ctx.dbAccessor
         .getCollection<User>(MongoDbDatabase.Auth, AuthDbCollection.Users)

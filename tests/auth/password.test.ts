@@ -69,16 +69,23 @@ describe("Password authentication", () => {
       const body = res.json<{
         accessToken: string;
         refreshToken: string;
-        user: { id: string; provider: string };
+        user: { id: string; provider: string; email: string | null };
         accountStatus: AccountStatus;
       }>();
       assert.ok(body.accessToken, "Should return access token");
       assert.ok(body.refreshToken, "Should return refresh token");
       assert.ok(body.user.id, "Should return user id");
       assert.equal(body.user.provider, "email");
+      assert.equal(body.user.email, email);
       assert.equal(body.accountStatus, AccountStatus.Existing);
       assert.deepEqual(Object.keys(body).sort(), ["accessToken", "accountStatus", "refreshToken", "user"]);
-      assert.deepEqual(Object.keys(body.user).sort(), ["id", "provider", "providerUserId", "providerUsername"]);
+      assert.deepEqual(Object.keys(body.user).sort(), [
+        "email",
+        "id",
+        "provider",
+        "providerUserId",
+        "providerUsername",
+      ]);
     });
 
     it("returns 401 for wrong password", async () => {

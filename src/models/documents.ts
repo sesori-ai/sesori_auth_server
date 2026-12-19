@@ -110,6 +110,7 @@ export const dailyUsageSchema = z.object({
   date: z.string(),
   transcriptionSeconds: z.number(),
   metadataRequestCount: z.number().optional(),
+  desktopLinkEmailCount: z.number().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

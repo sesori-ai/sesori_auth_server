@@ -105,6 +105,25 @@ the flow if polling then reports `expired`.
 | `POST` | `/auth/revoke`     | Bearer | Revoke refresh tokens (token version) and soft-revoke all registered bridges |
 | `GET`  | `/auth/public-key` | No     | Get RS256 public key (PEM) — used by relay for JWT verification |
 
+Every `user` object (sign-in replies, `/auth/refresh`, `/auth/session/status` and `/auth/me`) carries `email`: the
+account's own address, or `null` when the provider never shared one (for example a GitHub account with a private
+email) or the account's addresses disagree. It is read through the optional-email recipient resolver, so a legacy Apple
+account that holds its address only in `providerUsername` resolves too; no other provider's username counts. Released
+clients ignore the extra key.
+
+### Desktop link email
+
+| Method | Path                  | Auth   | Description                                                            |
+| ------ | --------------------- | ------ | ---------------------------------------------------------------------- |
+| `POST` | `/desktop-link/email` | Bearer | Email the desktop link to the signed-in account's own address; no body |
+
+Sends one transactional email through Resend: the `https://sesori.com/desktop/` link, the macOS/Linux and Windows
+install commands, and "Sign in with ‹provider› as you did on your phone". The recipient always comes from the account
+record, never from the request. Replies `200 { "email": "<address sent to>" }`; `409 { "error":
+"account_email_missing" }` when the account has no address on record; `429 { "error": "quota_exceeded", "service":
+"desktop_link_email" }` past 3 requests per account per UTC day (`dailyUsage.desktopLinkEmailCount`; refused sends
+count too); `502` when Resend fails. No list and no follow-up mail.
+
 ### Product analytics preference
 
 These dedicated endpoints keep product state out of auth profiles, tokens, and
@@ -554,6 +573,8 @@ The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encry
 | `PENDING_AUTH_MAX_SESSIONS`    | Max concurrent pending OAuth sessions in-memory. Default `10000` (~10 MB).                                                                                                                  |
 | `PENDING_AUTH_POLL_TIMEOUT_MS` | Max long-poll duration on `/auth/session/status`. Default `30000`.                                                                                                                          |
 | `RELAY_WEBHOOK_SECRET`         | Shared secret authenticating the relay on `/internal/*` endpoints.                                                                                                                          |
+| `RESEND_API_KEY`               | Required. Resend API key for transactional email (`POST /desktop-link/email`). |
+| `TRANSACTIONAL_EMAIL_FROM`     | Required. From address for transactional email, as `address` or `Name <address>`, on a domain verified in the same Resend account. |
 | `ASYNC_TRANSCRIPTION_PROVIDER` | Async transcription provider: `openai` (default) or `soniox`. Selected once at startup; a failed request is never retried against the other provider. |
 | `SONIOX_API_KEY`               | Soniox API key. Required when `ASYNC_TRANSCRIPTION_PROVIDER=soniox` **or** when `REALTIME_TRANSCRIPTION_ENABLED` is true — realtime always runs on Soniox, so enabling it on the default OpenAI async provider still requires this key or startup fails. Keep it in the encrypted env only. |
 | `SONIOX_REGION`                | Soniox project region: `us` or `eu`. Must match the API key's project region. Default `us`. |

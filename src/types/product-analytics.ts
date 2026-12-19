@@ -92,6 +92,8 @@ export enum ProductAnalyticsEventName {
   BridgeInstallCommandShared = "bridge_install_command_shared",
   BridgeRunCommandCopied = "bridge_run_command_copied",
   BridgeRunCommandShared = "bridge_run_command_shared",
+  // The phone's connect screen emailed the desktop link to the account's own address.
+  DesktopLinkEmailed = "desktop_link_emailed",
   ProductScreenViewed = "product_screen_viewed",
   PromptFilesSent = "prompt_files_sent",
   HarnessInstallFinished = "harness_install_finished",
@@ -649,6 +651,7 @@ export const productAnalyticsEventBodySchema = z.discriminatedUnion("name", [
     params: z.strictObject({ outcome: z.enum(ProductAnalyticsInboxTodoOutcome) }),
   }),
   eventBodySchema({ name: ProductAnalyticsEventName.InboxTodoRefineRequested, params: noEventParamsSchema }),
+  eventBodySchema({ name: ProductAnalyticsEventName.DesktopLinkEmailed, params: noEventParamsSchema }),
 ]);
 
 export type ProductAnalyticsEventBody = z.infer<typeof productAnalyticsEventBodySchema>;

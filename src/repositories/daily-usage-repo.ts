@@ -86,4 +86,26 @@ export class DailyUsageRepository {
 
     return { previousCount: result?.metadataRequestCount ?? 0 };
   }
+
+  /** Counts one desktop-link email request today; returns the count before it. */
+  async incrementDesktopLinkEmailCount(args: { userId: string }): Promise<{ previousCount: number }> {
+    const now = new Date();
+    const result = await this.#collection.findOneAndUpdate(
+      { userId: new ObjectId(args.userId), date: todayUtcDateKey() },
+      {
+        $inc: { desktopLinkEmailCount: 1 },
+        $setOnInsert: {
+          _id: new ObjectId(),
+          userId: new ObjectId(args.userId),
+          date: todayUtcDateKey(),
+          transcriptionSeconds: 0,
+          createdAt: now,
+        },
+        $set: { updatedAt: now },
+      },
+      { upsert: true, returnDocument: "before" },
+    );
+
+    return { previousCount: result?.desktopLinkEmailCount ?? 0 };
+  }
 }

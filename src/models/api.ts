@@ -62,6 +62,10 @@ export type UserProfile = {
   provider: string;
   providerUserId: string;
   providerUsername: string | null;
+  // The account's own address, or null when the provider never shared one
+  // (for example a GitHub account with a private email). Released clients
+  // ignore the extra key.
+  email: string | null;
 };
 
 export type OAuthInitReply = {
@@ -174,6 +178,11 @@ export type AuthTokensReply = {
 
 export type AuthLoginReply = AuthTokensReply & {
   accountStatus: AccountStatus;
+};
+
+export type DesktopLinkEmailReply = {
+  /** The account address the link was sent to, for the app's confirmation. */
+  email: string;
 };
 
 export type MeReply = {

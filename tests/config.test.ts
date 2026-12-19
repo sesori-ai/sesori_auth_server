@@ -45,6 +45,8 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     ISSUE_REPORTS_GITHUB_INSTALLATION_ID: "2",
     ISSUE_REPORTS_GITHUB_REPO: "sesori-ai/issue-reports",
     PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: Buffer.alloc(32, 7).toString("base64"),
+    RESEND_API_KEY: "re_test",
+    TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "openai-key",
     FCM_SA_JSON: Buffer.from(JSON.stringify(serviceAccount), "utf8").toString("base64"),
     ...overrides,
@@ -98,6 +100,8 @@ describe("async transcription provider configuration", () => {
     ISSUE_REPORTS_GITHUB_INSTALLATION_ID: "2",
     ISSUE_REPORTS_GITHUB_REPO: "sesori-ai/issue-reports",
     RELAY_WEBHOOK_SECRET: "secret",
+    RESEND_API_KEY: "re_test",
+    TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "key",
     PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),
     FCM_SA_JSON: Buffer.from(

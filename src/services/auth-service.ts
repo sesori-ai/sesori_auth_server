@@ -11,7 +11,10 @@ import { refreshTokenPayloadSchema } from "../models/jwt.js";
 import { OAuthAccountRepository } from "../repositories/oauth-account-repo.js";
 import { PasswordAccountRepository } from "../repositories/password-account-repo.js";
 import { UserRepository } from "../repositories/user-repo.js";
+import type { OptionalEmailRecipientRepository } from "../repositories/optional-email-recipient-repo.js";
+import { OptionalEmailRecipientResolutionStatus } from "../types/optional-email.js";
 import type { User } from "../models/documents.js";
+import type { UserProfile } from "../models/api.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 import type { BridgeService } from "./bridge-service.js";
 import { TokenService } from "./token-service.js";
@@ -21,12 +24,7 @@ import jwt from "jsonwebtoken";
 type AuthTokensResult = {
   accessToken: string;
   refreshToken: string;
-  user: {
-    id: string;
-    provider: string;
-    providerUserId: string;
-    providerUsername: string | null;
-  };
+  user: UserProfile;
 };
 
 type AuthResult = AuthTokensResult & {
@@ -40,6 +38,7 @@ export class AuthService {
   readonly #passwordAccountRepo: PasswordAccountRepository;
   readonly #deviceTokenRepo?: DeviceTokenRepository;
   readonly #bridgeService: BridgeService;
+  readonly #emailResolver: OptionalEmailRecipientRepository;
 
   constructor(deps: {
     tokenService: TokenService;
@@ -48,6 +47,7 @@ export class AuthService {
     passwordAccountRepo: PasswordAccountRepository;
     deviceTokenRepo?: DeviceTokenRepository;
     bridgeService: BridgeService;
+    emailResolver: OptionalEmailRecipientRepository;
   }) {
     this.#tokenService = deps.tokenService;
     this.#userRepo = deps.userRepo;
@@ -55,6 +55,16 @@ export class AuthService {
     this.#passwordAccountRepo = deps.passwordAccountRepo;
     this.#deviceTokenRepo = deps.deviceTokenRepo;
     this.#bridgeService = deps.bridgeService;
+    this.#emailResolver = deps.emailResolver;
+  }
+
+  // The account's address through the same validated resolver optional email
+  // uses: it also reads legacy Apple accounts that hold the address only in
+  // providerUsername (later Apple tokens omit the claim, so it never repairs).
+  // Null when missing or ambiguous.
+  async #accountEmail(args: { userId: string }): Promise<string | null> {
+    const resolution = await this.#emailResolver.resolve({ userId: args.userId });
+    return resolution.status === OptionalEmailRecipientResolutionStatus.Resolved ? resolution.address : null;
   }
 
   async authenticateOAuth(
@@ -128,6 +138,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: account.userId.toHexString(),
         providerUsername: account.email,
+        email: await this.#accountEmail({ userId: account.userId.toHexString() }),
         tokenVersion: user.tokenVersion ?? 0,
       }),
       accountStatus: AccountStatus.Existing,
@@ -164,6 +175,7 @@ export class AuthService {
         provider: params.provider,
         providerUserId: params.providerUserId,
         providerUsername: account.providerUsername,
+        email: await this.#accountEmail({ userId: accountUserId }),
         tokenVersion,
       }),
       accountStatus: isNewUser ? AccountStatus.Created : AccountStatus.Existing,
@@ -175,6 +187,7 @@ export class AuthService {
     provider: string;
     providerUserId: string;
     providerUsername: string | null;
+    email: string | null;
     tokenVersion: number;
   }): AuthTokensResult {
     const accessToken = this.#tokenService.signAccessToken({
@@ -195,6 +208,7 @@ export class AuthService {
         provider: params.provider,
         providerUserId: params.providerUserId,
         providerUsername: params.providerUsername,
+        email: params.email,
       },
     };
   }
@@ -251,6 +265,7 @@ export class AuthService {
         provider: oauthAccount.provider,
         providerUserId: oauthAccount.providerUserId,
         providerUsername: oauthAccount.providerUsername,
+        email: await this.#accountEmail({ userId }),
         tokenVersion: user.tokenVersion,
       });
     }
@@ -261,6 +276,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: userId,
         providerUsername: passwordAccount.email,
+        email: await this.#accountEmail({ userId }),
         tokenVersion: user.tokenVersion,
       });
     }
@@ -285,12 +301,7 @@ export class AuthService {
     await this.logoutUser(userId);
   }
 
-  async findUserAuthProfile(userId: string): Promise<{
-    id: string;
-    provider: string;
-    providerUserId: string;
-    providerUsername: string | null;
-  } | null> {
+  async findUserAuthProfile(userId: string): Promise<UserProfile | null> {
     const [user, oauthAccount, passwordAccount] = await Promise.all([
       this.#userRepo.findById(userId),
       this.#oauthAccountRepo.findByUserId(userId),
@@ -307,6 +318,7 @@ export class AuthService {
         provider: oauthAccount.provider,
         providerUserId: oauthAccount.providerUserId,
         providerUsername: oauthAccount.providerUsername,
+        email: await this.#accountEmail({ userId }),
       };
     }
 
@@ -316,6 +328,7 @@ export class AuthService {
         provider: AUTH_PROVIDER_EMAIL,
         providerUserId: userId,
         providerUsername: passwordAccount.email,
+        email: await this.#accountEmail({ userId }),
       };
     }
 

@@ -424,6 +424,7 @@ const EVENT_PARAMS: Record<string, Record<string, string[]>> = {
   },
   inbox_todo_finished: { outcome: ["done", "dismissed"] },
   inbox_todo_refine_requested: {},
+  desktop_link_emailed: {},
 };
 
 function paramCombinations(input: { params: Record<string, string[]> }): Record<string, string>[] {
@@ -456,8 +457,8 @@ const VALID_BODY = eventBody({ name: "session_permission_answered", params: { de
 const RATE_LIMIT_CLIENT_ADDRESS = "198.51.100.61";
 
 describe("Product analytics event schema", () => {
-  it("covers exactly the 43 contract events", () => {
-    assert.equal(Object.keys(EVENT_PARAMS).length, 43);
+  it("covers exactly the 44 contract events", () => {
+    assert.equal(Object.keys(EVENT_PARAMS).length, 44);
     assert.deepEqual(
       [...productAnalyticsEventBodySchema.options.map((option) => option.shape.name.value)].sort(),
       Object.keys(EVENT_PARAMS).sort(),

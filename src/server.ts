@@ -21,6 +21,7 @@ import type { TokenService } from "./services/token-service.js";
 import type { GlossaryService } from "./services/glossary-service.js";
 import type { VoiceService } from "./services/voice-service.js";
 import type { SessionMetadataService } from "./services/session-metadata-service.js";
+import type { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
 import type { InstallScriptService } from "./services/install-script-service.js";
 import type { LegalDocumentService } from "./services/legal-document-service.js";
 import type { AppleNativeVerifier } from "./services/apple-native-verifier.js";
@@ -45,6 +46,7 @@ import { voiceRoutes } from "./routes/voice.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { bridgeRoutes } from "./routes/bridges.js";
 import { sessionRoutes } from "./routes/sessions.js";
+import { desktopLinkEmailRoutes } from "./routes/desktop-link-email.js";
 import { sessionStatusRoutes } from "./routes/auth/session-status.js";
 import { appClientRoutes } from "./routes/app-clients.js";
 import { productAnalyticsRoutes } from "./routes/product-analytics.js";
@@ -65,6 +67,7 @@ export type AppServices = {
   voiceService: VoiceService;
   glossaryService: GlossaryService;
   sessionMetadataService: SessionMetadataService;
+  desktopLinkEmailService: DesktopLinkEmailService;
   installScriptService: InstallScriptService;
   legalDocumentService: LegalDocumentService;
   deviceTokenRepo: DeviceTokenRepository;
@@ -347,6 +350,10 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     activationService: services.activationService,
     tokenService: services.tokenService,
     resolveClientIp,
+    requireAuth,
+  });
+  await app.register(desktopLinkEmailRoutes, {
+    desktopLinkEmailService: services.desktopLinkEmailService,
     requireAuth,
   });
 

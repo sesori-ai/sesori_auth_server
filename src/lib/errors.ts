@@ -49,6 +49,13 @@ export class QuotaExceededError extends ApiError {
   }
 }
 
+/** The account has no email address on record, so nothing can be sent to it. */
+export class AccountEmailMissingError extends ApiError {
+  constructor(opts?: { debugMessage?: string }) {
+    super("account_email_missing", 409, opts?.debugMessage);
+  }
+}
+
 export class BadGatewayError extends ApiError {
   constructor(opts?: { debugMessage?: string; nestedError?: unknown }) {
     super("bad_gateway", 502, opts?.debugMessage, opts?.nestedError);
