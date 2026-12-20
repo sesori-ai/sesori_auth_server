@@ -6,7 +6,7 @@ import {
   type OmnioInteractionConfig,
   type SonioxCreatedInteraction,
 } from "../api/soniox-interactions-api.js";
-import { BadGatewayError, InternalServerError } from "../lib/errors.js";
+import { BadGatewayError, InternalServerError, safeErrorType } from "../lib/errors.js";
 import { SONIOX_REST_URL_BY_REGION, SonioxRegion } from "../types/transcription.js";
 
 const CREATE_INTERACTION_TIMEOUT_MS = 10_000;
@@ -43,7 +43,10 @@ export class SonioxInteractionsClient {
         signal: AbortSignal.timeout(CREATE_INTERACTION_TIMEOUT_MS),
       });
     } catch (error) {
-      throw new BadGatewayError({ debugMessage: "Soniox create interaction request failed", nestedError: error });
+      // Only the error's type: a network error's message is not ours to log.
+      throw new BadGatewayError({
+        debugMessage: `Soniox create interaction request failed (${safeErrorType({ error })})`,
+      });
     }
 
     const body = await readJson({ response });

@@ -55,7 +55,10 @@ export class VoiceSummaryService {
         userId: args.userId,
       });
     } catch (error) {
-      throw new InternalServerError({ debugMessage: "Voice summary completion failed", nestedError: error });
+      // Never pass the error on: OpenAI's message and body can echo the transcript.
+      throw new InternalServerError({
+        debugMessage: `Voice summary completion failed (status ${providerStatus({ error })})`,
+      });
     }
     const generationMs = Math.round(this.#now() - startedAt);
 
@@ -68,6 +71,12 @@ export class VoiceSummaryService {
 
     return { summary, generationMs };
   }
+}
+
+/** The provider's numeric HTTP status, the only detail of its error we log. */
+function providerStatus(args: { error: unknown }): string {
+  const status: unknown = args.error instanceof Error && "status" in args.error ? args.error.status : undefined;
+  return typeof status === "number" ? String(status) : "none";
 }
 
 /** The reply text only when the model stopped on its own and did not refuse; never logs the text. */
