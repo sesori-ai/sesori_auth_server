@@ -2,6 +2,8 @@ import { describe, it, before, after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ObjectId } from "mongodb";
+import type { User } from "../../src/models/documents.js";
+import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
 import { createTestApp, type TestContext, type TestUser } from "../helpers/setup.js";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
 import { SonioxInteractionsClient } from "../../src/clients/soniox-interactions-client.js";
@@ -17,6 +19,40 @@ function auth(user: TestUser): Record<string, string> {
   return { authorization: `Bearer ${user.accessToken}`, "content-type": "application/json" };
 }
 
+function fixtureOmnioService(args: { sonioxBodies: unknown[] }): OmnioInteractionService {
+  const client = new SonioxInteractionsClient({
+    apiKey: "project-key",
+    baseUrl: "https://api.soniox.com",
+    fetchFn: async (_input, init) => {
+      args.sonioxBodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(responseFixture), { status: 201 });
+    },
+  });
+  return new OmnioInteractionService({ client, voice: "Emma" });
+}
+
+/** Calls all three routes as `user` and returns their status codes plus the access answer. */
+async function callAllRoutes(args: { ctx: TestContext; user: TestUser }) {
+  const access = await args.ctx.app.inject({ method: "GET", url: "/voice/omnio/access", headers: auth(args.user) });
+  const create = await args.ctx.app.inject({
+    method: "POST",
+    url: "/voice/omnio/interactions",
+    headers: auth(args.user),
+    payload: JSON.stringify({ primer: [] }),
+  });
+  const summary = await args.ctx.app.inject({
+    method: "POST",
+    url: "/sessions/voice-summary",
+    headers: auth(args.user),
+    payload: JSON.stringify({ transcript: "User: hi" }),
+  });
+  return {
+    access: access.statusCode === 200 ? access.json<{ allowed: boolean }>().allowed : access.statusCode,
+    create: create.statusCode,
+    summary: summary.statusCode,
+  };
+}
+
 describe("voice Omnio routes", () => {
   let ctx: TestContext;
   let allowed: TestUser;
@@ -24,21 +60,13 @@ describe("voice Omnio routes", () => {
   const sonioxBodies: unknown[] = [];
 
   before(async () => {
-    const allowedUserId = new ObjectId().toHexString();
-    const client = new SonioxInteractionsClient({
-      apiKey: "project-key",
-      baseUrl: "https://api.soniox.com",
-      fetchFn: async (_input, init) => {
-        sonioxBodies.push(JSON.parse(String(init?.body)));
-        return new Response(JSON.stringify(responseFixture), { status: 201 });
-      },
-    });
     ctx = await createTestApp({
-      configOverrides: { OMNIO_ALLOWED_USER_IDS: [allowedUserId] },
-      omnioInteractionService: new OmnioInteractionService({ client, voice: "Emma" }),
+      configOverrides: { OMNIO_ALLOWED_EMAILS: ["tester@example.com"] },
+      omnioInteractionService: fixtureOmnioService({ sonioxBodies }),
     });
-    allowed = await ctx.createUser({ userId: allowedUserId });
-    denied = await ctx.createUser();
+    // The allowlist matches case-insensitively.
+    allowed = await ctx.createUser({ email: "Tester@Example.COM" });
+    denied = await ctx.createUser({ email: "other@example.com" });
   });
 
   after(async () => {
@@ -154,6 +182,32 @@ describe("voice Omnio routes", () => {
     });
   });
 
+  describe("allowlist on all three routes", () => {
+    it("denies an email that is not on the list, without calling Soniox or OpenAI", async () => {
+      const completion = mock.method(OpenAIClient.prototype, "chatCompletion", async () => "unused");
+      const before = sonioxBodies.length;
+
+      assert.deepEqual(await callAllRoutes({ ctx, user: denied }), { access: false, create: 403, summary: 403 });
+      assert.equal(sonioxBodies.length, before);
+      assert.equal(completion.mock.callCount(), 0);
+    });
+
+    it("denies an account without an email", async () => {
+      const user = await ctx.createUser({ email: null });
+
+      assert.deepEqual(await callAllRoutes({ ctx, user }), { access: false, create: 403, summary: 403 });
+    });
+
+    it("denies a token whose account no longer exists", async () => {
+      const user = await ctx.createUser({ email: "tester@example.com" });
+      await ctx.dbAccessor
+        .getCollection<User>(MongoDbDatabase.Auth, AuthDbCollection.Users)
+        .deleteOne({ _id: new ObjectId(user.userId) });
+
+      assert.deepEqual(await callAllRoutes({ ctx, user }), { access: false, create: 403, summary: 403 });
+    });
+  });
+
   describe("POST /sessions/voice-summary", () => {
     it("summarizes the transcript for an allowlisted account", async () => {
       mock.method(OpenAIClient.prototype, "chatCompletion", async () => "They fixed the build and shipped it.");
@@ -219,14 +273,33 @@ describe("voice Omnio routes", () => {
   });
 });
 
-describe("voice Omnio routes without an Omnio client", () => {
+describe("voice Omnio routes with an empty allowlist", () => {
   let ctx: TestContext;
-  let allowedUserId: string;
 
   before(async () => {
-    allowedUserId = new ObjectId().toHexString();
     ctx = await createTestApp({
-      configOverrides: { OMNIO_ALLOWED_USER_IDS: [allowedUserId] },
+      configOverrides: { OMNIO_ALLOWED_EMAILS: [] },
+      omnioInteractionService: fixtureOmnioService({ sonioxBodies: [] }),
+    });
+  });
+
+  after(async () => {
+    await ctx.cleanup();
+  });
+
+  it("denies everyone on all three routes", async () => {
+    const user = await ctx.createUser({ email: "tester@example.com" });
+
+    assert.deepEqual(await callAllRoutes({ ctx, user }), { access: false, create: 403, summary: 403 });
+  });
+});
+
+describe("voice Omnio routes without an Omnio client", () => {
+  let ctx: TestContext;
+
+  before(async () => {
+    ctx = await createTestApp({
+      configOverrides: { OMNIO_ALLOWED_EMAILS: ["tester@example.com"] },
       omnioInteractionService: null,
     });
   });
@@ -236,7 +309,7 @@ describe("voice Omnio routes without an Omnio client", () => {
   });
 
   it("answers not allowed even to an allowlisted account, and does not register interactions", async () => {
-    const user = await ctx.createUser({ userId: allowedUserId });
+    const user = await ctx.createUser({ email: "tester@example.com" });
 
     const access = await ctx.app.inject({ method: "GET", url: "/voice/omnio/access", headers: auth(user) });
     const create = await ctx.app.inject({

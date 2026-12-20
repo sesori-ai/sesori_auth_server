@@ -48,7 +48,7 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     RESEND_API_KEY: "re_test",
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "openai-key",
-    OMNIO_ALLOWED_USER_IDS: "",
+    OMNIO_ALLOWED_EMAILS: "",
     FCM_SA_JSON: Buffer.from(JSON.stringify(serviceAccount), "utf8").toString("base64"),
     ...overrides,
   };
@@ -104,7 +104,7 @@ describe("async transcription provider configuration", () => {
     RESEND_API_KEY: "re_test",
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "key",
-    OMNIO_ALLOWED_USER_IDS: "",
+    OMNIO_ALLOWED_EMAILS: "",
     PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),
     FCM_SA_JSON: Buffer.from(
       JSON.stringify({
@@ -622,7 +622,7 @@ describe("configSchema", () => {
 
 describe("voice Omnio configuration", () => {
   it("requires the allowlist to be set", () => {
-    const { OMNIO_ALLOWED_USER_IDS: _allowlist, ...env } = validEnv();
+    const { OMNIO_ALLOWED_EMAILS: _allowlist, ...env } = validEnv();
 
     assert.equal(configSchemaForTest.safeParse(env).success, false);
   });
@@ -631,20 +631,20 @@ describe("voice Omnio configuration", () => {
     const result = configSchemaForTest.safeParse(validEnv());
 
     assert.equal(result.success, true);
-    assert.deepEqual(result.data?.OMNIO_ALLOWED_USER_IDS, []);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, []);
   });
 
-  it("reads a comma list of user ids, ignoring spaces and empty entries", () => {
+  it("reads a comma list of emails, trimmed and lowercased, ignoring empty entries", () => {
     const result = configSchemaForTest.safeParse(
-      validEnv({ OMNIO_ALLOWED_USER_IDS: " 64b7f0c2a1b2c3d4e5f60718, ,64b7f0c2a1b2c3d4e5f60719 " }),
+      validEnv({ OMNIO_ALLOWED_EMAILS: " Tester@Example.com, ,second@example.org " }),
     );
 
     assert.equal(result.success, true);
-    assert.deepEqual(result.data?.OMNIO_ALLOWED_USER_IDS, ["64b7f0c2a1b2c3d4e5f60718", "64b7f0c2a1b2c3d4e5f60719"]);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, ["tester@example.com", "second@example.org"]);
   });
 
-  it("rejects an entry that is not a user id", () => {
-    assert.equal(configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_USER_IDS: "alice" })).success, false);
+  it("rejects an entry that is not an email", () => {
+    assert.equal(configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_EMAILS: "tester" })).success, false);
   });
 
   it("defaults the voice and the summary model", () => {

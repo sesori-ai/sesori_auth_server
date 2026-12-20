@@ -80,7 +80,7 @@ function createTestConfig(): Config {
     OPENAI_TRANSCRIPTION_MODEL: "gpt-4o-mini-transcribe",
     OPENAI_METADATA_MODEL: "gpt-5-nano",
     OPENAI_VOICE_SUMMARY_MODEL: "gpt-5-nano",
-    OMNIO_ALLOWED_USER_IDS: [],
+    OMNIO_ALLOWED_EMAILS: [],
     OMNIO_VOICE: "Emma",
     SONIOX_REGION: "eu",
     SONIOX_ASYNC_MODEL: "stt-async-v6",

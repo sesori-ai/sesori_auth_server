@@ -93,7 +93,6 @@ export type TestContext = {
     providerUserId?: string;
     createdAt?: Date;
     email?: string | null;
-    userId?: string;
   }) => Promise<TestUser>;
   createExpiredRefreshToken: (userId: string) => string;
   createExpiredAccessToken: (opts: { userId: string; provider: string; providerUserId: string }) => string;
@@ -182,7 +181,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
-  process.env.OMNIO_ALLOWED_USER_IDS ??= "";
+  process.env.OMNIO_ALLOWED_EMAILS ??= "";
   process.env.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY ??= testProductAnalyticsPseudonymizationKey.toString("base64");
   process.env.FCM_SA_JSON ??= Buffer.from(
     JSON.stringify({
@@ -316,7 +315,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     glossaryService,
     sessionMetadataService,
     voiceOmnio: {
-      accessPolicy: new OmnioAccessPolicy({ allowedUserIds: effectiveConfig.OMNIO_ALLOWED_USER_IDS }),
+      accessPolicy: new OmnioAccessPolicy({ allowedEmails: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
       omnioInteractionService: overrides?.omnioInteractionService ?? null,
       voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-5-nano" }),
     },
@@ -359,11 +358,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   await app.ready();
 
   async function createUser(
-    opts: { provider?: string; providerUserId?: string; createdAt?: Date; email?: string | null; userId?: string } = {},
+    opts: { provider?: string; providerUserId?: string; createdAt?: Date; email?: string | null } = {},
   ): Promise<TestUser> {
     const provider = opts.provider ?? "github";
     const providerUserId = opts.providerUserId ?? new ObjectId().toHexString();
-    const userId = opts.userId ? new ObjectId(opts.userId) : new ObjectId();
+    const userId = new ObjectId();
     const now = opts.createdAt ?? new Date();
 
     await dbAccessor.getCollection<User>(MongoDbDatabase.Auth, AuthDbCollection.Users).insertOne({
