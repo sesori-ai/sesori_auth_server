@@ -1,7 +1,8 @@
-import type { OpenAIClient } from "../clients/openai-client.js";
+import type { ChatCompletionOutcome, OpenAIClient } from "../clients/openai-client.js";
 import { InternalServerError, QuotaExceededError } from "../lib/errors.js";
 import type { VoiceSummaryReply } from "../models/voice-omnio.js";
 import type { DailyUsageRepository } from "../repositories/daily-usage-repo.js";
+import { OpenAiFinishReason } from "../types/openai.js";
 
 export const DAILY_VOICE_SUMMARY_LIMIT = 100;
 
@@ -18,13 +19,13 @@ const SYSTEM_PROMPT =
   "markdown, at most 3,000 characters. Reply with the summary only.";
 
 export class VoiceSummaryService {
-  readonly #openai: Pick<OpenAIClient, "chatCompletion">;
+  readonly #openai: Pick<OpenAIClient, "chatCompletionOutcome">;
   readonly #dailyUsageRepo: Pick<DailyUsageRepository, "incrementVoiceSummaryRequestCount">;
   readonly #model: string;
   readonly #now: () => number;
 
   constructor(deps: {
-    openai: Pick<OpenAIClient, "chatCompletion">;
+    openai: Pick<OpenAIClient, "chatCompletionOutcome">;
     dailyUsageRepo: Pick<DailyUsageRepository, "incrementVoiceSummaryRequestCount">;
     model: string;
     now?: () => number;
@@ -45,11 +46,11 @@ export class VoiceSummaryService {
     }
 
     const startedAt = this.#now();
-    let raw: string;
+    let outcome: ChatCompletionOutcome;
     try {
-      raw = await this.#openai.chatCompletion({
+      outcome = await this.#openai.chatCompletionOutcome({
         system: SYSTEM_PROMPT,
-        userMessage: args.transcript.slice(-MAX_TRANSCRIPT_CHARS),
+        userMessage: keepNewest({ text: args.transcript, maxChars: MAX_TRANSCRIPT_CHARS }),
         model: this.#model,
         userId: args.userId,
       });
@@ -58,13 +59,42 @@ export class VoiceSummaryService {
     }
     const generationMs = Math.round(this.#now() - startedAt);
 
-    const summary = truncateUtf8({ text: raw.trim(), maxBytes: MAX_SUMMARY_BYTES });
+    // The phone treats the summary as authoritative, so a cut-off, filtered or refused reply is a failure.
+    const text = completedText({ outcome });
+    const summary = text === null ? "" : truncateUtf8({ text: text.trim(), maxBytes: MAX_SUMMARY_BYTES });
     if (!summary) {
-      throw new InternalServerError({ debugMessage: "Voice summary completion was blank" });
+      throw new InternalServerError({ debugMessage: "Voice summary completion did not finish with usable text" });
     }
 
     return { summary, generationMs };
   }
+}
+
+/** The reply text only when the model stopped on its own and did not refuse; never logs the text. */
+function completedText(args: { outcome: ChatCompletionOutcome }): string | null {
+  if (args.outcome.refusal !== null) {
+    return null;
+  }
+
+  switch (args.outcome.finishReason) {
+    case OpenAiFinishReason.Stop:
+      return args.outcome.text;
+    case OpenAiFinishReason.Length:
+    case OpenAiFinishReason.ContentFilter:
+    case OpenAiFinishReason.ToolCalls:
+    case OpenAiFinishReason.FunctionCall:
+      return null;
+    default:
+      console.warn("[VoiceSummary] Unknown OpenAI finish reason", { finishReason: args.outcome.finishReason });
+      return null;
+  }
+}
+
+/** The newest `maxChars` code units, without a low surrogate orphaned at the cut. */
+function keepNewest(args: { text: string; maxChars: number }): string {
+  const kept = args.text.slice(-args.maxChars);
+  const first = kept.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? kept.slice(1) : kept;
 }
 
 /** Cuts to at most `maxBytes` of UTF-8 without leaving half a character at the end. */

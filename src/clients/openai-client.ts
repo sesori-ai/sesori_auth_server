@@ -10,6 +10,14 @@ import {
   type TranscriptionResult,
 } from "../types/transcription.js";
 
+/** A chat completion's first choice, unjudged: callers decide which finish reasons they accept. */
+export type ChatCompletionOutcome = {
+  text: string | null;
+  refusal: string | null;
+  /** OpenAI's `finish_reason`, kept as a raw string so a value newer than the SDK reaches the caller. */
+  finishReason: string;
+};
+
 export class OpenAIClient implements AsyncTranscriptionClient {
   readonly #client: OpenAI;
   readonly #model: string;
@@ -92,6 +100,38 @@ export class OpenAIClient implements AsyncTranscriptionClient {
     }
 
     return content;
+  }
+
+  /** Like `chatCompletion`, but returns the finish reason and refusal instead of trusting any text. */
+  async chatCompletionOutcome(args: {
+    system: string;
+    userMessage: string;
+    model: string;
+    userId: string;
+  }): Promise<ChatCompletionOutcome> {
+    const response = await this.#client.chat.completions.create(
+      {
+        model: args.model,
+        messages: [
+          { role: "system", content: args.system },
+          { role: "user", content: args.userMessage },
+        ],
+        reasoning_effort: "minimal",
+        safety_identifier: args.userId,
+      },
+      { timeout: 30_000 },
+    );
+
+    const choice = response.choices[0];
+    if (!choice) {
+      throw new Error("No choice in chat completion response");
+    }
+
+    return {
+      text: choice.message.content,
+      refusal: choice.message.refusal ?? null,
+      finishReason: String(choice.finish_reason),
+    };
   }
 
   private static async parseAudioDuration(buffer: Buffer, mimeType: string): Promise<number> {

@@ -296,13 +296,13 @@ async function main() {
   });
   const omnioClient = createSonioxInteractionsClient({ apiKey: config.SONIOX_API_KEY, region: config.SONIOX_REGION });
   const voiceOmnio = {
-    accessPolicy: new OmnioAccessPolicy({ allowedUserIds: config.OMNIO_ALLOWED_USER_IDS }),
+    accessPolicy: new OmnioAccessPolicy({ allowedEmails: config.OMNIO_ALLOWED_EMAILS, authService }),
     omnioInteractionService: omnioClient
       ? new OmnioInteractionService({ client: omnioClient, voice: config.OMNIO_VOICE })
       : null,
     voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: config.OPENAI_VOICE_SUMMARY_MODEL }),
   };
-  console.log(`[Omnio] ${config.OMNIO_ALLOWED_USER_IDS.length} allowlisted account(s)`);
+  console.log(`[Omnio] ${config.OMNIO_ALLOWED_EMAILS.length} allowlisted account(s)`);
   const desktopLinkEmailService = new DesktopLinkEmailService({
     authService,
     dailyUsageRepo,

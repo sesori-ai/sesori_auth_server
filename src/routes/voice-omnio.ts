@@ -39,13 +39,13 @@ export const voiceOmnioRoutes: FastifyPluginAsync<VoiceOmnioRouteOptions> = asyn
   const { accessPolicy, omnioInteractionService, voiceSummaryService, requireAuth } = opts;
   const keyGenerator = buildAccountRateLimitKey(opts.tokenService, opts.resolveClientIp);
 
-  function requireAllowedUserId(args: { request: FastifyRequest }): string {
+  async function requireAllowedUserId(args: { request: FastifyRequest }): Promise<string> {
     if (!args.request.user) {
       throw new UnauthenticatedError();
     }
 
     const userId = args.request.user.userId.toString();
-    if (!accessPolicy.isAllowed({ userId })) {
+    if (!(await accessPolicy.isAllowed({ userId }))) {
       throw new ForbiddenError({ debugMessage: "Account is not allowlisted for the Omnio voice test" });
     }
 
@@ -59,7 +59,7 @@ export const voiceOmnioRoutes: FastifyPluginAsync<VoiceOmnioRouteOptions> = asyn
     }
 
     const userId = request.user.userId.toString();
-    return { allowed: omnioInteractionService !== null && accessPolicy.isAllowed({ userId }) };
+    return { allowed: omnioInteractionService !== null && (await accessPolicy.isAllowed({ userId })) };
   });
 
   if (omnioInteractionService) {
@@ -70,7 +70,7 @@ export const voiceOmnioRoutes: FastifyPluginAsync<VoiceOmnioRouteOptions> = asyn
         config: { rateLimit: { max: OMNIO_INTERACTIONS_MAX_PER_MINUTE, timeWindow: "1 minute", keyGenerator } },
       },
       async (request) => {
-        const userId = requireAllowedUserId({ request });
+        const userId = await requireAllowedUserId({ request });
         const bodyResult = omnioInteractionBodySchema.safeParse(request.body);
         if (!bodyResult.success) {
           throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
@@ -88,7 +88,7 @@ export const voiceOmnioRoutes: FastifyPluginAsync<VoiceOmnioRouteOptions> = asyn
       config: { rateLimit: { max: VOICE_SUMMARY_MAX_PER_MINUTE, timeWindow: "1 minute", keyGenerator } },
     },
     async (request) => {
-      const userId = requireAllowedUserId({ request });
+      const userId = await requireAllowedUserId({ request });
       const bodyResult = voiceSummaryBodySchema.safeParse(request.body);
       if (!bodyResult.success) {
         throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });

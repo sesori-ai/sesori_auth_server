@@ -1,12 +1,24 @@
-/** Server-side gate for the Omnio voice test (plan D11). The client dev switch alone is not a security boundary. */
-export class OmnioAccessPolicy {
-  readonly #allowedUserIds: ReadonlySet<string>;
+import type { AuthService } from "./auth-service.js";
 
-  constructor(args: { allowedUserIds: readonly string[] }) {
-    this.#allowedUserIds = new Set(args.allowedUserIds);
+/**
+ * Server-side gate for the Omnio voice test (plan D11), by the account's email, which users can see, unlike their id.
+ * The client dev switch alone is not a security boundary. An account without a profile or an email is denied.
+ */
+export class OmnioAccessPolicy {
+  readonly #allowedEmails: ReadonlySet<string>;
+  readonly #authService: Pick<AuthService, "findUserAuthProfile">;
+
+  constructor(args: { allowedEmails: readonly string[]; authService: Pick<AuthService, "findUserAuthProfile"> }) {
+    this.#allowedEmails = new Set(args.allowedEmails.map((email) => email.toLowerCase()));
+    this.#authService = args.authService;
   }
 
-  isAllowed(args: { userId: string }): boolean {
-    return this.#allowedUserIds.has(args.userId);
+  async isAllowed(args: { userId: string }): Promise<boolean> {
+    if (this.#allowedEmails.size === 0) {
+      return false;
+    }
+
+    const email = (await this.#authService.findUserAuthProfile(args.userId))?.email;
+    return email ? this.#allowedEmails.has(email.trim().toLowerCase()) : false;
   }
 }
