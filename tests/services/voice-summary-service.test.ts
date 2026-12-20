@@ -1,5 +1,6 @@
-import { describe, it } from "node:test";
+import { describe, it, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import type { ChatCompletionOutcome } from "../../src/clients/openai-client.js";
 import { InternalServerError, QuotaExceededError } from "../../src/lib/errors.js";
 import {
   DAILY_VOICE_SUMMARY_LIMIT,
@@ -10,8 +11,12 @@ import {
 
 type CompletionArgs = { system: string; userMessage: string; model?: string; userId: string };
 
+function stop(text: string | null): ChatCompletionOutcome {
+  return { text, refusal: null, finishReason: "stop" };
+}
+
 function createService(args: {
-  reply?: string | Error;
+  outcome?: ChatCompletionOutcome | Error;
   previousCount?: number;
   completions?: CompletionArgs[];
   clock?: number[];
@@ -20,12 +25,12 @@ function createService(args: {
   const clock = args.clock ?? [1_000, 1_250];
   return new VoiceSummaryService({
     openai: {
-      chatCompletion: async (completion: CompletionArgs) => {
+      chatCompletionOutcome: async (completion: CompletionArgs) => {
         completions.push(completion);
-        if (args.reply instanceof Error) {
-          throw args.reply;
+        if (args.outcome instanceof Error) {
+          throw args.outcome;
         }
-        return args.reply ?? "A short summary.";
+        return args.outcome ?? stop("A short summary.");
       },
     },
     dailyUsageRepo: {
@@ -37,9 +42,13 @@ function createService(args: {
 }
 
 describe("VoiceSummaryService", () => {
-  it("returns the summary and the generation time", async () => {
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("returns the summary and the generation time for a completed reply", async () => {
     const completions: CompletionArgs[] = [];
-    const service = createService({ reply: "  The user fixed the build.  ", completions, clock: [10, 742.6] });
+    const service = createService({ outcome: stop("  The user fixed the build.  "), completions, clock: [10, 742.6] });
 
     const result = await service.generateSummary({ userId: "u1", transcript: "User: fix the build" });
 
@@ -63,8 +72,18 @@ describe("VoiceSummaryService", () => {
     assert.ok(!sent.includes("old"));
   });
 
+  it("drops a low surrogate left at the start of the kept transcript", async () => {
+    const completions: CompletionArgs[] = [];
+    const service = createService({ completions });
+    const transcript = `😀${"a".repeat(MAX_TRANSCRIPT_CHARS - 1)}`;
+
+    await service.generateSummary({ userId: "u1", transcript });
+
+    assert.equal(completions[0]?.userMessage, "a".repeat(MAX_TRANSCRIPT_CHARS - 1));
+  });
+
   it("caps the summary in UTF-8 bytes without splitting a character", async () => {
-    const service = createService({ reply: "é".repeat(MAX_SUMMARY_BYTES) });
+    const service = createService({ outcome: stop("é".repeat(MAX_SUMMARY_BYTES)) });
 
     const { summary } = await service.generateSummary({ userId: "u1", transcript: "t" });
 
@@ -81,13 +100,48 @@ describe("VoiceSummaryService", () => {
     assert.equal(completions.length, 0);
   });
 
-  it("fails with an internal error when the completion fails or is blank", async () => {
+  it("fails on a cut-off or filtered reply even when it has text", async () => {
+    for (const finishReason of ["length", "content_filter", "tool_calls", "function_call"]) {
+      const service = createService({ outcome: { text: "Partial summary", refusal: null, finishReason } });
+
+      await assert.rejects(
+        service.generateSummary({ userId: "u1", transcript: "t" }),
+        InternalServerError,
+        finishReason,
+      );
+    }
+  });
+
+  it("fails on an unknown finish reason and logs only the reason", async () => {
+    const warn = mock.method(console, "warn", () => undefined);
+    const service = createService({ outcome: { text: "Secret summary text", refusal: null, finishReason: "novel" } });
+
+    await assert.rejects(service.generateSummary({ userId: "u1", transcript: "t" }), InternalServerError);
+    assert.equal(warn.mock.callCount(), 1);
+    const logged = JSON.stringify(warn.mock.calls[0]?.arguments);
+    assert.ok(logged.includes("novel"));
+    assert.ok(!logged.includes("Secret summary text"));
+  });
+
+  it("fails on a refusal", async () => {
+    const service = createService({
+      outcome: { text: "Some text", refusal: "I can't help with that.", finishReason: "stop" },
+    });
+
+    await assert.rejects(service.generateSummary({ userId: "u1", transcript: "t" }), InternalServerError);
+  });
+
+  it("fails when the completion fails or is blank", async () => {
     await assert.rejects(
-      createService({ reply: new Error("boom") }).generateSummary({ userId: "u1", transcript: "t" }),
+      createService({ outcome: new Error("boom") }).generateSummary({ userId: "u1", transcript: "t" }),
       InternalServerError,
     );
     await assert.rejects(
-      createService({ reply: "   " }).generateSummary({ userId: "u1", transcript: "t" }),
+      createService({ outcome: stop("   ") }).generateSummary({ userId: "u1", transcript: "t" }),
+      InternalServerError,
+    );
+    await assert.rejects(
+      createService({ outcome: stop(null) }).generateSummary({ userId: "u1", transcript: "t" }),
       InternalServerError,
     );
   });

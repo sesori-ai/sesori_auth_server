@@ -184,7 +184,11 @@ describe("voice Omnio routes", () => {
 
   describe("allowlist on all three routes", () => {
     it("denies an email that is not on the list, without calling Soniox or OpenAI", async () => {
-      const completion = mock.method(OpenAIClient.prototype, "chatCompletion", async () => "unused");
+      const completion = mock.method(OpenAIClient.prototype, "chatCompletionOutcome", async () => ({
+        text: "unused",
+        refusal: null,
+        finishReason: "stop",
+      }));
       const before = sonioxBodies.length;
 
       assert.deepEqual(await callAllRoutes({ ctx, user: denied }), { access: false, create: 403, summary: 403 });
@@ -210,7 +214,11 @@ describe("voice Omnio routes", () => {
 
   describe("POST /sessions/voice-summary", () => {
     it("summarizes the transcript for an allowlisted account", async () => {
-      mock.method(OpenAIClient.prototype, "chatCompletion", async () => "They fixed the build and shipped it.");
+      mock.method(OpenAIClient.prototype, "chatCompletionOutcome", async () => ({
+        text: "They fixed the build and shipped it.",
+        refusal: null,
+        finishReason: "stop",
+      }));
 
       const res = await ctx.app.inject({
         method: "POST",
@@ -226,7 +234,11 @@ describe("voice Omnio routes", () => {
     });
 
     it("refuses an account that is not allowlisted, without calling OpenAI", async () => {
-      const completion = mock.method(OpenAIClient.prototype, "chatCompletion", async () => "unused");
+      const completion = mock.method(OpenAIClient.prototype, "chatCompletionOutcome", async () => ({
+        text: "unused",
+        refusal: null,
+        finishReason: "stop",
+      }));
 
       const res = await ctx.app.inject({
         method: "POST",
@@ -253,7 +265,11 @@ describe("voice Omnio routes", () => {
     });
 
     it("answers 429 once the daily summary limit is used", async () => {
-      const completion = mock.method(OpenAIClient.prototype, "chatCompletion", async () => "unused");
+      const completion = mock.method(OpenAIClient.prototype, "chatCompletionOutcome", async () => ({
+        text: "unused",
+        refusal: null,
+        finishReason: "stop",
+      }));
       const repo = new DailyUsageRepository(ctx.dbAccessor);
       for (let i = 0; i < DAILY_VOICE_SUMMARY_LIMIT; i++) {
         await repo.incrementVoiceSummaryRequestCount({ userId: allowed.userId });
