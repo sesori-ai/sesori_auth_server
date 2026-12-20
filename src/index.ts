@@ -52,6 +52,10 @@ import { SessionMetadataService } from "./services/session-metadata-service.js";
 import { TokenService } from "./services/token-service.js";
 import { GlossaryService } from "./services/glossary-service.js";
 import { VoiceService } from "./services/voice-service.js";
+import { OmnioAccessPolicy } from "./services/omnio-access-policy.js";
+import { OmnioInteractionService } from "./services/omnio-interaction-service.js";
+import { VoiceSummaryService } from "./services/voice-summary-service.js";
+import { createSonioxInteractionsClient } from "./clients/soniox-interactions-client.js";
 import { RealtimeTranscriptionService } from "./services/realtime-transcription-service.js";
 import { AppClientPresenceService } from "./services/app-client-presence-service.js";
 import { ProductAnalyticsEventService } from "./services/product-analytics-event-service.js";
@@ -290,6 +294,15 @@ async function main() {
     dailyUsageRepo,
     model: config.OPENAI_METADATA_MODEL,
   });
+  const omnioClient = createSonioxInteractionsClient({ apiKey: config.SONIOX_API_KEY, region: config.SONIOX_REGION });
+  const voiceOmnio = {
+    accessPolicy: new OmnioAccessPolicy({ allowedUserIds: config.OMNIO_ALLOWED_USER_IDS }),
+    omnioInteractionService: omnioClient
+      ? new OmnioInteractionService({ client: omnioClient, voice: config.OMNIO_VOICE })
+      : null,
+    voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: config.OPENAI_VOICE_SUMMARY_MODEL }),
+  };
+  console.log(`[Omnio] ${config.OMNIO_ALLOWED_USER_IDS.length} allowlisted account(s)`);
   const desktopLinkEmailService = new DesktopLinkEmailService({
     authService,
     dailyUsageRepo,
@@ -311,6 +324,7 @@ async function main() {
     voiceService,
     glossaryService,
     sessionMetadataService,
+    voiceOmnio,
     desktopLinkEmailService,
     installScriptService,
     legalDocumentService,

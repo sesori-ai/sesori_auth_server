@@ -108,4 +108,26 @@ export class DailyUsageRepository {
 
     return { previousCount: result?.desktopLinkEmailCount ?? 0 };
   }
+
+  /** Counts one voice summary request today; returns the count before it. */
+  async incrementVoiceSummaryRequestCount(args: { userId: string }): Promise<{ previousCount: number }> {
+    const now = new Date();
+    const result = await this.#collection.findOneAndUpdate(
+      { userId: new ObjectId(args.userId), date: todayUtcDateKey() },
+      {
+        $inc: { voiceSummaryRequestCount: 1 },
+        $setOnInsert: {
+          _id: new ObjectId(),
+          userId: new ObjectId(args.userId),
+          date: todayUtcDateKey(),
+          transcriptionSeconds: 0,
+          createdAt: now,
+        },
+        $set: { updatedAt: now },
+      },
+      { upsert: true, returnDocument: "before" },
+    );
+
+    return { previousCount: result?.voiceSummaryRequestCount ?? 0 };
+  }
 }

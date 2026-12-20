@@ -139,6 +139,20 @@ const baseConfigSchema = z.object({
   OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required"),
   OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
   OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-5-nano"),
+  OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-5-nano"),
+  // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11): a comma list of user ids. Required so a
+  // deploy states it explicitly; empty means nobody.
+  OMNIO_ALLOWED_USER_IDS: z
+    .string()
+    .transform((value) =>
+      value
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0),
+    )
+    .pipe(z.array(z.string().regex(/^[0-9a-f]{24}$/, "OMNIO_ALLOWED_USER_IDS entries must be user ids"))),
+  // A voice id from Soniox `GET /v1/interaction-models` for omnio-v1.
+  OMNIO_VOICE: z.string().min(1).max(128).default("Emma"),
   FCM_SA_JSON: z
     .string()
     .min(1, "FCM_SA_JSON is required")
