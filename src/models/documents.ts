@@ -111,6 +111,7 @@ export const dailyUsageSchema = z.object({
   transcriptionSeconds: z.number(),
   metadataRequestCount: z.number().optional(),
   desktopLinkEmailCount: z.number().optional(),
+  voiceSummaryRequestCount: z.number().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

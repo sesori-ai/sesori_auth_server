@@ -40,6 +40,9 @@ import { LegalDocumentService } from "../../src/services/legal-document-service.
 import { TokenService } from "../../src/services/token-service.js";
 import { GlossaryService } from "../../src/services/glossary-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
+import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
+import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
+import { VoiceSummaryService } from "../../src/services/voice-summary-service.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
 import type { RealtimeRouteService } from "../../src/routes/voice-realtime-socket.js";
 import { MAX_REALTIME_EVENT_BYTES } from "../../src/models/voice.js";
@@ -113,6 +116,8 @@ export type TestAppOverrides = {
   emailSender?: TransactionalEmailSender;
   glossaryService?: GlossaryService;
   voiceService?: VoiceService;
+  /** Registers the Omnio routes when set; they stay unregistered by default, as without a US Soniox key. */
+  omnioInteractionService?: OmnioInteractionService | null;
   realtimeService?: RealtimeRouteService;
   asyncTranscriptionClient?: AsyncTranscriptionClient;
   asyncTranscriptionPublicErrorPolicy?: AsyncTranscriptionPublicErrorPolicy;
@@ -176,6 +181,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
+  process.env.OMNIO_ALLOWED_EMAILS ??= "";
   process.env.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY ??= testProductAnalyticsPseudonymizationKey.toString("base64");
   process.env.FCM_SA_JSON ??= Buffer.from(
     JSON.stringify({
@@ -308,6 +314,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     voiceService,
     glossaryService,
     sessionMetadataService,
+    voiceOmnio: {
+      accessPolicy: new OmnioAccessPolicy({ allowedEmails: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
+      omnioInteractionService: overrides?.omnioInteractionService ?? null,
+      voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-5-nano" }),
+    },
     desktopLinkEmailService,
     installScriptService,
     legalDocumentService,

@@ -1,0 +1,17 @@
+{
+  "interaction_id": "4f0f7d6e-3a52-4b8e-9c1d-2f3e4a5b6c7d",
+  "model": "omnio-v1",
+  "ws_url": "wss://interactions-rt.soniox.com/v1/interactions/4f0f7d6e-3a52-4b8e-9c1d-2f3e4a5b6c7d",
+  "webrtc_url": "https://interactions-rt.soniox.com/v1/interactions/4f0f7d6e-3a52-4b8e-9c1d-2f3e4a5b6c7d/webrtc",
+  "ice_servers": [
+    {
+      "urls": ["turn:turn.soniox.com:3478?transport=udp", "turns:turn.soniox.com:443?transport=tcp"],
+      "username": "fixture-user",
+      "credential": "fixture-credential"
+    }
+  ],
+  "temp_api_key": "temp-fixture-key",
+  "max_duration_ms": 600000,
+  "expires_at": "2026-12-20T12:01:00Z",
+  "resumed_from": null
+}

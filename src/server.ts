@@ -57,6 +57,7 @@ import { issueReportRoutes } from "./routes/issue-reports.js";
 import { optionalEmailUnsubscribeRoutes } from "./routes/optional-email-unsubscribe.js";
 import { optionalEmailWebhookRoutes } from "./routes/optional-email-webhook.js";
 import { voiceRealtimeRoutes, type VoiceRealtimeRouteOptions } from "./routes/voice-realtime.js";
+import { voiceOmnioRoutes, type VoiceOmnioServices } from "./routes/voice-omnio.js";
 import { MAX_TRANSPORT_PAYLOAD_BYTES } from "./routes/voice-realtime-support.js";
 
 export type AppServices = {
@@ -67,6 +68,7 @@ export type AppServices = {
   voiceService: VoiceService;
   glossaryService: GlossaryService;
   sessionMetadataService: SessionMetadataService;
+  voiceOmnio: VoiceOmnioServices;
   desktopLinkEmailService: DesktopLinkEmailService;
   installScriptService: InstallScriptService;
   legalDocumentService: LegalDocumentService;
@@ -348,6 +350,12 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   await app.register(sessionRoutes, {
     sessionMetadataService: services.sessionMetadataService,
     activationService: services.activationService,
+    tokenService: services.tokenService,
+    resolveClientIp,
+    requireAuth,
+  });
+  await app.register(voiceOmnioRoutes, {
+    ...services.voiceOmnio,
     tokenService: services.tokenService,
     resolveClientIp,
     requireAuth,

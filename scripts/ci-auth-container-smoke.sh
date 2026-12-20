@@ -90,6 +90,7 @@ docker run -d --name "$auth" --network "$network" -p 3001:3001 \
   -e ISSUE_REPORTS_GITHUB_REPO=sesori-ai/issue-reports \
   -e PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY="$analytics_key" \
   -e OPENAI_API_KEY=ci-test \
+  -e OMNIO_ALLOWED_EMAILS= \
   -e RESEND_API_KEY=ci-test \
   -e TRANSACTIONAL_EMAIL_FROM=ci@example.com \
   -e ASYNC_TRANSCRIPTION_PROVIDER=openai \
