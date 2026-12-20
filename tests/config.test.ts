@@ -48,6 +48,7 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     RESEND_API_KEY: "re_test",
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "openai-key",
+    OMNIO_ALLOWED_USER_IDS: "",
     FCM_SA_JSON: Buffer.from(JSON.stringify(serviceAccount), "utf8").toString("base64"),
     ...overrides,
   };
@@ -103,6 +104,7 @@ describe("async transcription provider configuration", () => {
     RESEND_API_KEY: "re_test",
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "key",
+    OMNIO_ALLOWED_USER_IDS: "",
     PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),
     FCM_SA_JSON: Buffer.from(
       JSON.stringify({
@@ -615,5 +617,40 @@ describe("configSchema", () => {
 
     assert.equal(result.success, true);
     assert.equal(result.data?.AUTH_DEV_BYPASS_ENABLED, true);
+  });
+});
+
+describe("voice Omnio configuration", () => {
+  it("requires the allowlist to be set", () => {
+    const { OMNIO_ALLOWED_USER_IDS: _allowlist, ...env } = validEnv();
+
+    assert.equal(configSchemaForTest.safeParse(env).success, false);
+  });
+
+  it("reads an empty allowlist as nobody", () => {
+    const result = configSchemaForTest.safeParse(validEnv());
+
+    assert.equal(result.success, true);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_USER_IDS, []);
+  });
+
+  it("reads a comma list of user ids, ignoring spaces and empty entries", () => {
+    const result = configSchemaForTest.safeParse(
+      validEnv({ OMNIO_ALLOWED_USER_IDS: " 64b7f0c2a1b2c3d4e5f60718, ,64b7f0c2a1b2c3d4e5f60719 " }),
+    );
+
+    assert.equal(result.success, true);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_USER_IDS, ["64b7f0c2a1b2c3d4e5f60718", "64b7f0c2a1b2c3d4e5f60719"]);
+  });
+
+  it("rejects an entry that is not a user id", () => {
+    assert.equal(configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_USER_IDS: "alice" })).success, false);
+  });
+
+  it("defaults the voice and the summary model", () => {
+    const result = configSchemaForTest.safeParse(validEnv());
+
+    assert.equal(result.data?.OMNIO_VOICE, "Emma");
+    assert.equal(result.data?.OPENAI_VOICE_SUMMARY_MODEL, "gpt-5-nano");
   });
 });

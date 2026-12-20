@@ -40,6 +40,9 @@ import { LegalDocumentService } from "../../src/services/legal-document-service.
 import { TokenService } from "../../src/services/token-service.js";
 import { GlossaryService } from "../../src/services/glossary-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
+import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
+import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
+import { VoiceSummaryService } from "../../src/services/voice-summary-service.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
 import type { RealtimeRouteService } from "../../src/routes/voice-realtime-socket.js";
 import { MAX_REALTIME_EVENT_BYTES } from "../../src/models/voice.js";
@@ -90,6 +93,7 @@ export type TestContext = {
     providerUserId?: string;
     createdAt?: Date;
     email?: string | null;
+    userId?: string;
   }) => Promise<TestUser>;
   createExpiredRefreshToken: (userId: string) => string;
   createExpiredAccessToken: (opts: { userId: string; provider: string; providerUserId: string }) => string;
@@ -113,6 +117,8 @@ export type TestAppOverrides = {
   emailSender?: TransactionalEmailSender;
   glossaryService?: GlossaryService;
   voiceService?: VoiceService;
+  /** Registers the Omnio routes when set; they stay unregistered by default, as without a US Soniox key. */
+  omnioInteractionService?: OmnioInteractionService | null;
   realtimeService?: RealtimeRouteService;
   asyncTranscriptionClient?: AsyncTranscriptionClient;
   asyncTranscriptionPublicErrorPolicy?: AsyncTranscriptionPublicErrorPolicy;
@@ -176,6 +182,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
+  process.env.OMNIO_ALLOWED_USER_IDS ??= "";
   process.env.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY ??= testProductAnalyticsPseudonymizationKey.toString("base64");
   process.env.FCM_SA_JSON ??= Buffer.from(
     JSON.stringify({
@@ -308,6 +315,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     voiceService,
     glossaryService,
     sessionMetadataService,
+    voiceOmnio: {
+      accessPolicy: new OmnioAccessPolicy({ allowedUserIds: effectiveConfig.OMNIO_ALLOWED_USER_IDS }),
+      omnioInteractionService: overrides?.omnioInteractionService ?? null,
+      voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-5-nano" }),
+    },
     desktopLinkEmailService,
     installScriptService,
     legalDocumentService,
@@ -347,11 +359,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   await app.ready();
 
   async function createUser(
-    opts: { provider?: string; providerUserId?: string; createdAt?: Date; email?: string | null } = {},
+    opts: { provider?: string; providerUserId?: string; createdAt?: Date; email?: string | null; userId?: string } = {},
   ): Promise<TestUser> {
     const provider = opts.provider ?? "github";
     const providerUserId = opts.providerUserId ?? new ObjectId().toHexString();
-    const userId = new ObjectId();
+    const userId = opts.userId ? new ObjectId(opts.userId) : new ObjectId();
     const now = opts.createdAt ?? new Date();
 
     await dbAccessor.getCollection<User>(MongoDbDatabase.Auth, AuthDbCollection.Users).insertOne({
