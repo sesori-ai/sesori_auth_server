@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import type { User } from "../../src/models/documents.js";
 import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
 import { createTestApp, type TestContext, type TestUser } from "../helpers/setup.js";
+import { BadRequestError as OpenAIBadRequestError } from "openai";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
 import { SonioxInteractionsClient } from "../../src/clients/soniox-interactions-client.js";
 import { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
@@ -262,6 +263,41 @@ describe("voice Omnio routes", () => {
 
         assert.equal(res.statusCode, 400, JSON.stringify(payload));
       }
+    });
+
+    it("logs only a fixed message and the status when OpenAI rejects the request", async () => {
+      const leakedText = "tester@example.com said: deploy the secret billing fix";
+      mock.method(OpenAIClient.prototype, "chatCompletionOutcome", async () => {
+        throw new OpenAIBadRequestError(
+          400,
+          { message: `Invalid input: ${leakedText}` },
+          `400 Invalid input: ${leakedText}`,
+          new Headers(),
+        );
+      });
+      const logged: string[] = [];
+      for (const level of ["log", "info", "warn", "error"] as const) {
+        mock.method(console, level, (...args: unknown[]) => {
+          logged.push(
+            args.map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg))).join(" "),
+          );
+          logged.push(JSON.stringify(args));
+        });
+      }
+
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/sessions/voice-summary",
+        headers: auth(allowed),
+        payload: JSON.stringify({ transcript: "User: deploy the secret billing fix" }),
+      });
+
+      assert.equal(res.statusCode, 500);
+      const output = logged.join("\n");
+      assert.ok(!output.includes("tester@example.com"), output);
+      assert.ok(!output.includes("secret billing"), output);
+      assert.ok(output.includes("Voice summary completion failed"), output);
+      assert.ok(output.includes("400"), output);
     });
 
     it("answers 429 once the daily summary limit is used", async () => {

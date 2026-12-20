@@ -142,6 +142,41 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
   });
 });
 
+describe("SonioxInteractionsClient error details", () => {
+  it("keeps the provider's error message and body out of the error it throws", async () => {
+    const leakedText = "tester@example.com said: deploy the secret billing fix";
+    const failures = [
+      fakeFetch({
+        status: 400,
+        body: { status_code: 400, error_type: "invalid_request", message: leakedText, request_id: "r" },
+        calls: [],
+      }),
+      async () => {
+        throw new TypeError(`fetch failed: ${leakedText}`);
+      },
+    ];
+
+    for (const fetchFn of failures) {
+      const client = new SonioxInteractionsClient({
+        apiKey: "project-key",
+        baseUrl: "https://api.soniox.com",
+        fetchFn,
+      });
+      const service = new OmnioInteractionService({ client, voice: "Emma" });
+
+      await assert.rejects(
+        service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] }),
+        (error: unknown) => {
+          assert.ok(error instanceof BadGatewayError);
+          assert.equal(error.nestedError, undefined);
+          assert.ok(!(error.debugMessage ?? "").includes("tester@example.com"));
+          return true;
+        },
+      );
+    }
+  });
+});
+
 describe("createSonioxInteractionsClient", () => {
   it("builds a client for the US region with a key", () => {
     assert.ok(createSonioxInteractionsClient({ apiKey: "key", region: SonioxRegion.Us }));
