@@ -17,6 +17,13 @@ export enum OmnioToolName {
   AskOrchestrator = "ask_orchestrator",
 }
 
+/** A function tool as the service defines it; the Soniox adapter adds the wire `type`. */
+export type OmnioFunctionTool = {
+  name: OmnioToolName;
+  description: string;
+  parameters: Record<string, unknown>;
+};
+
 export enum SonioxHistoryItemType {
   UserInput = "user_input",
   AgentOutput = "agent_output",

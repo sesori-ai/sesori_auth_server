@@ -20,7 +20,7 @@ const VOICE_SUMMARY_MAX_PER_MINUTE = 10;
 
 export type VoiceOmnioServices = {
   accessPolicy: OmnioAccessPolicy;
-  /** Null without a US-region Soniox key: the two Omnio routes are then not registered. */
+  /** Null without a US-region Soniox key: access then answers not allowed, and interactions is not registered. */
   omnioInteractionService: OmnioInteractionService | null;
   voiceSummaryService: VoiceSummaryService;
 };
@@ -52,15 +52,17 @@ export const voiceOmnioRoutes: FastifyPluginAsync<VoiceOmnioRouteOptions> = asyn
     return userId;
   }
 
+  // The phone shows the dev switch only when this says allowed, which needs a working Omnio setup too.
+  fastify.get<{ Reply: OmnioAccessReply }>("/voice/omnio/access", { preHandler: requireAuth }, async (request) => {
+    if (!request.user) {
+      throw new UnauthenticatedError();
+    }
+
+    const userId = request.user.userId.toString();
+    return { allowed: omnioInteractionService !== null && accessPolicy.isAllowed({ userId }) };
+  });
+
   if (omnioInteractionService) {
-    fastify.get<{ Reply: OmnioAccessReply }>("/voice/omnio/access", { preHandler: requireAuth }, async (request) => {
-      if (!request.user) {
-        throw new UnauthenticatedError();
-      }
-
-      return { allowed: accessPolicy.isAllowed({ userId: request.user.userId.toString() }) };
-    });
-
     fastify.post<{ Body: OmnioInteractionBody; Reply: OmnioInteractionReply }>(
       "/voice/omnio/interactions",
       {

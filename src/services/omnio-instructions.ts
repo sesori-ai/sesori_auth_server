@@ -1,5 +1,4 @@
-import type { SonioxFunctionTool } from "../api/soniox-interactions-api.js";
-import { OmnioToolName, SonioxToolType } from "../types/omnio.js";
+import { OmnioToolName, type OmnioFunctionTool } from "../types/omnio.js";
 
 /** Fixed Omnio system instructions. The phone never sends or sees them (plan D9). */
 export const OMNIO_INSTRUCTIONS = `You are the voice of Sesori, the user's orchestrator. Sesori is a coding assistant \
@@ -21,9 +20,8 @@ projects, code or agents. Tell the user you asked the Orchestrator.
 your own words.
 - Never make up results, file contents or progress. If you don't know, say so or ask the Orchestrator.`;
 
-export const OMNIO_TOOLS: SonioxFunctionTool[] = [
+export const OMNIO_TOOLS: OmnioFunctionTool[] = [
   {
-    type: SonioxToolType.Function,
     name: OmnioToolName.GetConversationSummary,
     description:
       "Get a summary of the whole conversation between the user and the Orchestrator so far. " +
@@ -31,7 +29,6 @@ export const OMNIO_TOOLS: SonioxFunctionTool[] = [
     parameters: { type: "object", properties: {}, additionalProperties: false },
   },
   {
-    type: SonioxToolType.Function,
     name: OmnioToolName.AskOrchestrator,
     description:
       "Send a message to the Orchestrator, the Sesori agent that does the user's work. " +

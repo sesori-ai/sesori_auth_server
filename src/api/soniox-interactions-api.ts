@@ -1,6 +1,10 @@
 import { z } from "zod";
+import type { OmnioPrimerItem } from "../models/voice-omnio.js";
 import {
   OMNIO_MAX_DURATION_MS,
+  OMNIO_MODEL,
+  OmnioPrimerRole,
+  type OmnioFunctionTool,
   SonioxHistoryItemType,
   SonioxInteractionTransport,
   SonioxOpeningMode,
@@ -40,8 +44,46 @@ export const sonioxCreateInteractionRequestSchema = z.object({
 });
 
 export type SonioxCreateInteractionRequest = z.infer<typeof sonioxCreateInteractionRequestSchema>;
-export type SonioxHistoryItem = z.infer<typeof sonioxHistoryItemSchema>;
-export type SonioxFunctionTool = z.infer<typeof sonioxFunctionToolSchema>;
+type SonioxHistoryItem = z.infer<typeof sonioxHistoryItemSchema>;
+
+/** The fields our Omnio voice session varies; everything else is fixed for every interaction. */
+export type OmnioInteractionConfig = {
+  instructions: string;
+  voice: string;
+  tools: OmnioFunctionTool[];
+  primer: OmnioPrimerItem[];
+  userId: string;
+};
+
+export function toSonioxCreateInteractionRequest(args: {
+  config: OmnioInteractionConfig;
+}): SonioxCreateInteractionRequest {
+  const { config } = args;
+  const history = config.primer.map((item) => toHistoryItem({ item }));
+  return {
+    model: OMNIO_MODEL,
+    instructions: config.instructions,
+    voice: config.voice,
+    tools: config.tools.map((tool) => ({ type: SonioxToolType.Function, ...tool })),
+    ...(history.length > 0 ? { history } : {}),
+    // D12: the user speaks first, so time to first audio measures real reply latency.
+    opening: { mode: SonioxOpeningMode.User },
+    transport: SonioxInteractionTransport.WebRtc,
+    system_events_enabled: true,
+    max_duration_ms: OMNIO_MAX_DURATION_MS,
+    client_reference_id: config.userId,
+  };
+}
+
+// D13: the user's chat messages were typed; the Orchestrator's replies become the agent's own earlier output.
+function toHistoryItem(args: { item: OmnioPrimerItem }): SonioxHistoryItem {
+  switch (args.item.role) {
+    case OmnioPrimerRole.User:
+      return { type: SonioxHistoryItemType.UserInput, text: args.item.text, typed: true };
+    case OmnioPrimerRole.Assistant:
+      return { type: SonioxHistoryItemType.AgentOutput, text: args.item.text };
+  }
+}
 
 const sonioxIceServerSchema = z.object({
   urls: z.array(z.string().min(1)).min(1),

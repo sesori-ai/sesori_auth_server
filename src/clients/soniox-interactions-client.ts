@@ -2,7 +2,8 @@ import {
   parseSonioxCreateInteractionResponse,
   parseSonioxErrorType,
   sonioxCreateInteractionRequestSchema,
-  type SonioxCreateInteractionRequest,
+  toSonioxCreateInteractionRequest,
+  type OmnioInteractionConfig,
   type SonioxCreatedInteraction,
 } from "../api/soniox-interactions-api.js";
 import { BadGatewayError, InternalServerError } from "../lib/errors.js";
@@ -22,8 +23,10 @@ export class SonioxInteractionsClient {
     this.#fetch = args.fetchFn ?? fetch;
   }
 
-  async createInteraction(args: { request: SonioxCreateInteractionRequest }): Promise<SonioxCreatedInteraction> {
-    const requestResult = sonioxCreateInteractionRequestSchema.safeParse(args.request);
+  async createInteraction(args: { config: OmnioInteractionConfig }): Promise<SonioxCreatedInteraction> {
+    const requestResult = sonioxCreateInteractionRequestSchema.safeParse(
+      toSonioxCreateInteractionRequest({ config: args.config }),
+    );
     if (!requestResult.success) {
       throw new InternalServerError({
         debugMessage: "Omnio interaction request does not match the Soniox limits",

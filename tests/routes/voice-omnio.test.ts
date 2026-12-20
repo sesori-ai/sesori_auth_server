@@ -221,17 +221,22 @@ describe("voice Omnio routes", () => {
 
 describe("voice Omnio routes without an Omnio client", () => {
   let ctx: TestContext;
+  let allowedUserId: string;
 
   before(async () => {
-    ctx = await createTestApp({ omnioInteractionService: null });
+    allowedUserId = new ObjectId().toHexString();
+    ctx = await createTestApp({
+      configOverrides: { OMNIO_ALLOWED_USER_IDS: [allowedUserId] },
+      omnioInteractionService: null,
+    });
   });
 
   after(async () => {
     await ctx.cleanup();
   });
 
-  it("does not register the Omnio routes", async () => {
-    const user = await ctx.createUser();
+  it("answers not allowed even to an allowlisted account, and does not register interactions", async () => {
+    const user = await ctx.createUser({ userId: allowedUserId });
 
     const access = await ctx.app.inject({ method: "GET", url: "/voice/omnio/access", headers: auth(user) });
     const create = await ctx.app.inject({
@@ -241,11 +246,12 @@ describe("voice Omnio routes without an Omnio client", () => {
       payload: JSON.stringify({ primer: [] }),
     });
 
-    assert.equal(access.statusCode, 404);
+    assert.equal(access.statusCode, 200);
+    assert.deepEqual(access.json(), { allowed: false });
     assert.equal(create.statusCode, 404);
   });
 
-  it("refuses the voice summary while nobody is allowlisted", async () => {
+  it("refuses the voice summary to an account that is not allowlisted", async () => {
     const user = await ctx.createUser();
 
     const res = await ctx.app.inject({
