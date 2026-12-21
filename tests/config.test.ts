@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { configSchema, configSchemaForTest, loadSonioxPurgeConfig } from "../src/config.js";
 import { createSonioxRealtimeSdkOptions } from "../src/clients/soniox-realtime-sdk-factory.js";
 import { ClientIpSource } from "../src/types/client-ip.js";
+import { OmnioAllowlistEntryKind } from "../src/types/omnio.js";
 import {
   AsyncTranscriptionProvider,
   SONIOX_REALTIME_WS_URL_BY_REGION,
@@ -640,12 +641,42 @@ describe("voice Omnio configuration", () => {
     );
 
     assert.equal(result.success, true);
-    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, ["tester@example.com", "second@example.org"]);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, [
+      { kind: OmnioAllowlistEntryKind.Email, email: "tester@example.com" },
+      { kind: OmnioAllowlistEntryKind.Email, email: "second@example.org" },
+    ]);
   });
 
-  it("rejects an entry that is not an email", () => {
-    assert.equal(configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_EMAILS: "tester" })).success, false);
+  it("reads a GitHub account by numeric id", () => {
+    const result = configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_EMAILS: "github:123" }));
+
+    assert.equal(result.success, true);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, [
+      { kind: OmnioAllowlistEntryKind.GithubAccount, githubUserId: "123" },
+    ]);
   });
+
+  it("reads a mix of emails and GitHub ids", () => {
+    const result = configSchemaForTest.safeParse(
+      validEnv({ OMNIO_ALLOWED_EMAILS: "tester@example.com, github:42 ,github:7" }),
+    );
+
+    assert.equal(result.success, true);
+    assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, [
+      { kind: OmnioAllowlistEntryKind.Email, email: "tester@example.com" },
+      { kind: OmnioAllowlistEntryKind.GithubAccount, githubUserId: "42" },
+      { kind: OmnioAllowlistEntryKind.GithubAccount, githubUserId: "7" },
+    ]);
+  });
+
+  for (const entry of ["tester", "github:abc", "github:", "github:12a", "gitlab:1", "google:1", "@@@"]) {
+    it(`rejects the invalid entry "${entry}"`, () => {
+      assert.equal(
+        configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_EMAILS: `tester@example.com,${entry}` })).success,
+        false,
+      );
+    });
+  }
 
   it("defaults the voice and the summary model", () => {
     const result = configSchemaForTest.safeParse(validEnv());
