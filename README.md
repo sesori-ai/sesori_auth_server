@@ -578,7 +578,7 @@ The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encry
 | `ASYNC_TRANSCRIPTION_PROVIDER` | Async transcription provider: `openai` (default) or `soniox`. Selected once at startup; a failed request is never retried against the other provider. |
 | `SONIOX_API_KEY`               | Soniox API key. Required when `ASYNC_TRANSCRIPTION_PROVIDER=soniox` **or** when `REALTIME_TRANSCRIPTION_ENABLED` is true — realtime always runs on Soniox, so enabling it on the default OpenAI async provider still requires this key or startup fails. Keep it in the encrypted env only. |
 | `SONIOX_REGION`                | Soniox project region: `us` or `eu`. Must match the API key's project region. Default `us`. |
-| `OMNIO_ALLOWED_EMAILS`         | **Required.** Comma list of account emails allowed to use the Omnio voice test routes, matched case-insensitively. Empty means nobody. |
+| `OMNIO_ALLOWED_EMAILS`         | **Required.** Comma list of accounts allowed to use the Omnio voice test routes: account emails, matched case-insensitively, or `github:<id>` with a GitHub account's numeric user id (for accounts without a public email). Any other entry fails startup, blank ones included. Exactly empty means nobody. |
 | `OMNIO_VOICE`                  | Soniox voice id for Omnio, from `GET /v1/interaction-models`. Default `Emma`. The Omnio routes need `SONIOX_API_KEY` and `SONIOX_REGION=us`. |
 | `OPENAI_VOICE_SUMMARY_MODEL`   | OpenAI model for `POST /sessions/voice-summary`. Default `gpt-5-nano`. |
 | `SONIOX_ASYNC_MODEL`           | Soniox async model. Default `stt-async-v6`. |

@@ -11,6 +11,7 @@ import { SonioxInteractionsClient } from "../../src/clients/soniox-interactions-
 import { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
 import { DAILY_VOICE_SUMMARY_LIMIT } from "../../src/services/voice-summary-service.js";
 import { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
+import { OmnioAllowlistEntryKind } from "../../src/types/omnio.js";
 
 const responseFixture: unknown = JSON.parse(
   readFileSync(new URL("../fixtures/soniox-create-interaction-response.json", import.meta.url), "utf8"),
@@ -62,7 +63,7 @@ describe("voice Omnio routes", () => {
 
   before(async () => {
     ctx = await createTestApp({
-      configOverrides: { OMNIO_ALLOWED_EMAILS: ["tester@example.com"] },
+      configOverrides: { OMNIO_ALLOWED_EMAILS: [{ kind: OmnioAllowlistEntryKind.Email, email: "tester@example.com" }] },
       omnioInteractionService: fixtureOmnioService({ sonioxBodies }),
     });
     // The allowlist matches case-insensitively.
@@ -351,7 +352,7 @@ describe("voice Omnio routes without an Omnio client", () => {
 
   before(async () => {
     ctx = await createTestApp({
-      configOverrides: { OMNIO_ALLOWED_EMAILS: ["tester@example.com"] },
+      configOverrides: { OMNIO_ALLOWED_EMAILS: [{ kind: OmnioAllowlistEntryKind.Email, email: "tester@example.com" }] },
       omnioInteractionService: null,
     });
   });

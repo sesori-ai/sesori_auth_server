@@ -40,3 +40,13 @@ export enum SonioxOpeningMode {
 export enum SonioxInteractionTransport {
   WebRtc = "webrtc",
 }
+
+/** What an `OMNIO_ALLOWED_EMAILS` entry names: an account email, or a GitHub account by its numeric id. */
+export enum OmnioAllowlistEntryKind {
+  Email = "email",
+  GithubAccount = "github_account",
+}
+
+export type OmnioAllowlistEntry =
+  | { kind: OmnioAllowlistEntryKind.Email; email: string }
+  | { kind: OmnioAllowlistEntryKind.GithubAccount; githubUserId: string };

@@ -296,7 +296,7 @@ async function main() {
   });
   const omnioClient = createSonioxInteractionsClient({ apiKey: config.SONIOX_API_KEY, region: config.SONIOX_REGION });
   const voiceOmnio = {
-    accessPolicy: new OmnioAccessPolicy({ allowedEmails: config.OMNIO_ALLOWED_EMAILS, authService }),
+    accessPolicy: new OmnioAccessPolicy({ allowlist: config.OMNIO_ALLOWED_EMAILS, authService }),
     omnioInteractionService: omnioClient
       ? new OmnioInteractionService({ client: omnioClient, voice: config.OMNIO_VOICE })
       : null,
