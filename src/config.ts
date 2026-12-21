@@ -5,6 +5,8 @@ import { productAnalyticsPseudonymizationKeySchema } from "./types/product-analy
 import { isValidResendWebhookSigningSecret } from "./services/resend-webhook-verifier.js";
 import { OPTIONAL_EMAIL_MAX_DAILY_CAP, OptionalEmailRecipientBasis } from "./types/optional-email.js";
 import { parseCommitId } from "./lib/build-info.js";
+import { OAuthProviderName } from "./types/oauth.js";
+import { type OmnioAllowlistEntry, OmnioAllowlistEntryKind } from "./types/omnio.js";
 
 const appleConfigSchema = z.object({
   APPLE_CLIENT_ID: z.string().min(1, "APPLE_CLIENT_ID is required"),
@@ -12,6 +14,21 @@ const appleConfigSchema = z.object({
   APPLE_TEAM_ID: z.string().min(1, "APPLE_TEAM_ID is required"),
   APPLE_KEY_ID: z.string().min(1, "APPLE_KEY_ID is required"),
   APPLE_PRIVATE_KEY: z.string().min(1, "APPLE_PRIVATE_KEY is required"),
+});
+
+const githubAllowlistEntryPattern = new RegExp(`^${OAuthProviderName.Github}:(\\d+)$`);
+
+// One trimmed, lowercased OMNIO_ALLOWED_EMAILS entry: an email or `github:<numeric id>`.
+const omnioAllowlistEntrySchema = z.string().transform((entry, ctx): OmnioAllowlistEntry => {
+  const githubUserId = githubAllowlistEntryPattern.exec(entry)?.[1];
+  if (githubUserId !== undefined) {
+    return { kind: OmnioAllowlistEntryKind.GithubAccount, githubUserId };
+  }
+  if (z.email().safeParse(entry).success) {
+    return { kind: OmnioAllowlistEntryKind.Email, email: entry };
+  }
+  ctx.addIssue({ code: "custom", message: "OMNIO_ALLOWED_EMAILS entries must be emails or github:<numeric id>" });
+  return z.NEVER;
 });
 
 const baseConfigSchema = z.object({
@@ -140,8 +157,9 @@ const baseConfigSchema = z.object({
   OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
   OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-5-nano"),
   OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-5-nano"),
-  // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11), by account email: a comma list, matched
-  // case-insensitively. Required so a deploy states it explicitly; empty means nobody.
+  // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11): a comma list of account emails, matched
+  // case-insensitively, and `github:<numeric id>` entries for GitHub accounts without a public email. Any other entry
+  // fails config load. Required so a deploy states it explicitly; empty means nobody.
   OMNIO_ALLOWED_EMAILS: z
     .string()
     .transform((value) =>
@@ -150,7 +168,7 @@ const baseConfigSchema = z.object({
         .map((entry) => entry.trim().toLowerCase())
         .filter((entry) => entry.length > 0),
     )
-    .pipe(z.array(z.email("OMNIO_ALLOWED_EMAILS entries must be emails"))),
+    .pipe(z.array(omnioAllowlistEntrySchema)),
   // A voice id from Soniox `GET /v1/interaction-models` for omnio-v1.
   OMNIO_VOICE: z.string().min(1).max(128).default("Emma"),
   FCM_SA_JSON: z

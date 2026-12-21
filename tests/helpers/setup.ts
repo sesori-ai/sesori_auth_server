@@ -315,7 +315,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     glossaryService,
     sessionMetadataService,
     voiceOmnio: {
-      accessPolicy: new OmnioAccessPolicy({ allowedEmails: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
+      accessPolicy: new OmnioAccessPolicy({ allowlist: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
       omnioInteractionService: overrides?.omnioInteractionService ?? null,
       voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-5-nano" }),
     },
