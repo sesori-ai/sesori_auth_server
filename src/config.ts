@@ -159,15 +159,10 @@ const baseConfigSchema = z.object({
   OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-5-nano"),
   // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11): a comma list of account emails, matched
   // case-insensitively, and `github:<numeric id>` entries for GitHub accounts without a public email. Any other entry
-  // fails config load. Required so a deploy states it explicitly; empty means nobody.
+  // fails config load, blank ones included. Required so a deploy states it explicitly; exactly "" means nobody.
   OMNIO_ALLOWED_EMAILS: z
     .string()
-    .transform((value) =>
-      value
-        .split(",")
-        .map((entry) => entry.trim().toLowerCase())
-        .filter((entry) => entry.length > 0),
-    )
+    .transform((value) => (value === "" ? [] : value.split(",").map((entry) => entry.trim().toLowerCase())))
     .pipe(z.array(omnioAllowlistEntrySchema)),
   // A voice id from Soniox `GET /v1/interaction-models` for omnio-v1.
   OMNIO_VOICE: z.string().min(1).max(128).default("Emma"),
