@@ -73,7 +73,7 @@ Depending on your device settings, platform behavior, notification routing, and 
 ### 3.5 Analytics, crash, and diagnostic data
 
 - product usage events, including bounded feature outcomes and canonical screen categories
-- token counts a coding harness reports for a finished turn (input, cache, and output totals, never the content)
+- token counts a coding harness reports for a turn, including failed or interrupted ones (input, cache, and output totals, never the content)
 - performance metrics
 - crash logs and stack traces
 - diagnostic events and troubleshooting data
