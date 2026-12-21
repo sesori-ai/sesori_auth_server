@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 17, 2026_
+_Last updated: December 22, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, project-scoped glossary features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -73,17 +73,18 @@ Depending on your device settings, platform behavior, notification routing, and 
 ### 3.5 Analytics, crash, and diagnostic data
 
 - product usage events, including bounded feature outcomes and canonical screen categories
+- token counts a coding harness reports for a finished turn (input, cache, and output totals, never the content)
 - performance metrics
 - crash logs and stack traces
 - diagnostic events and troubleshooting data
 
 Supported release builds may associate account-linked product analytics events with a stable, server-derived pseudonymous account key. This key helps us understand product usage across supported installations signed in to the same account. It is pseudonymous personal data, not anonymous data, and is not the raw account identifier.
 
-Sesori-defined account-linked product analytics event payloads cannot contain source code; prompts, responses, transcripts, or reasoning; filenames or paths; repository, project, or session names; coding provider, model, agent, tool, or command names, except that message and side-question outcomes carry a pinned identifier of which supported coding harness (for example Claude Code or Codex) ran the message or answered the side question, or "other" for any harness Sesori does not support; raw error text; OAuth identity; email address; IP address; or raw or hashed project, session, bridge, device, notification, or account identifiers.
+Sesori-defined account-linked product analytics event payloads cannot contain source code; prompts, responses, transcripts, or reasoning; filenames or paths; repository, project, or session names; coding provider, model, agent, tool, or command names, except that message and side-question outcomes and token counts carry a pinned identifier of which supported coding harness (for example Claude Code or Codex) ran the message, answered the side question, or reported the token counts, or "other" for any harness Sesori does not support; raw error text; OAuth identity; email address; IP address; or raw or hashed project, session, bridge, device, notification, or account identifiers.
 
 These payload restrictions apply specifically to Sesori-defined account-linked product analytics events. Firebase may separately process automatic installation-level data as described in Section 14, and the website analytics, mobile attribution, advertising audience, operational, support, security, crash, or diagnostic processing described elsewhere in this Privacy Policy is outside this event contract.
 
-The Sesori desktop app sends these same account-linked product analytics events directly to Sesori's servers, not to Firebase or Singular. Each event also carries the operating system (macOS, Linux, or Windows) and the app version. We derive the pseudonymous account key on our servers. Your IP address is visible to us when an event arrives and is used to limit abusive traffic, but we do not store it with these events.
+The Sesori desktop app sends these same account-linked product analytics events directly to Sesori's servers, not to Firebase or Singular. The official Sesori bridge running on your computer sends the token counts to Sesori's servers in the same way. Each event also carries the operating system (macOS, Linux, or Windows) and the app or bridge version. We derive the pseudonymous account key on our servers. Your IP address is visible to us when an event arrives and is used to limit abusive traffic, but we do not store it with these events.
 
 ### 3.6 Support communications
 
@@ -292,7 +293,7 @@ Indicative retention practices:
 - **Meta customer-list audience data**: hashed customer-list data is used by Meta for matching under its Customer List Custom Audiences Terms; we remove opted-out users from future uploads and request removal from active customer-list audiences within a reasonable period
 - **Singular attribution data**: retained according to our Singular settings, Singular's processor terms, and the period needed for attribution, fraud prevention, campaign analysis, rights requests, and legal obligations
 - **Restricted raw BigQuery analytics export**: raw exported analytics data expires after 90 days
-- **Desktop product analytics events**: retained for up to 9 days in our operational database and up to 90 days in a restricted analytics dataset, after which only the curated facts described below remain
+- **Desktop app and bridge product analytics events**: retained for up to 9 days in our operational database and up to 90 days in a restricted analytics dataset, after which only the curated facts described below remain
 - **Curated product analytics data**: minimized pseudonymous event facts are retained for up to 14 months; routine product and dashboard viewers cannot access raw analytics datasets or pseudonymous account keys
 - **Crash and diagnostic data**: retained according to vendor settings and our operational needs, typically up to 90 days for crash and error reports
 - **Support communications**: retained for up to 24 months after the issue is resolved, and longer where reasonably needed for follow-up, legal, security, or compliance reasons
@@ -330,6 +331,8 @@ The Service currently uses analytics, diagnostic, and advertising tools in the a
 Supported release builds provide a Settings control for account-linked product analytics. The control becomes interactive only after the app has obtained the authenticated server preference. Account-linked product analytics remains inactive while that preference is unknown.
 
 Turning the control off suppresses account-linked product analytics events immediately on that installation and synchronizes the preference for reporting and other supported clients. A change made on one installation is not necessarily applied immediately on another installation. A remote supported installation applies the server preference when it next establishes authentication or explicitly refreshes the preference.
+
+The bridge does not apply this control itself. Once our servers have your choice to turn the control off, they discard the token counts the bridge sends instead of storing them.
 
 This control applies only to the account-linked product analytics events described in Section 3.5. It does not stop:
 
