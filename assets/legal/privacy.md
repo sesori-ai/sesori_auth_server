@@ -332,8 +332,6 @@ Supported release builds provide a Settings control for account-linked product a
 
 Turning the control off suppresses account-linked product analytics events immediately on that installation and synchronizes the preference for reporting and other supported clients. A change made on one installation is not necessarily applied immediately on another installation. A remote supported installation applies the server preference when it next establishes authentication or explicitly refreshes the preference.
 
-The bridge does not apply this control itself. Once our servers have your choice to turn the control off, they discard the token counts the bridge sends instead of storing them.
-
 This control applies only to the account-linked product analytics events described in Section 3.5. It does not stop:
 
 - Firebase automatic installation-level events or Firebase's processing of pseudonymous installation and device information and approximate location
