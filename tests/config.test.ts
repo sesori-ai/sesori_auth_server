@@ -635,9 +635,9 @@ describe("voice Omnio configuration", () => {
     assert.deepEqual(result.data?.OMNIO_ALLOWED_EMAILS, []);
   });
 
-  it("reads a comma list of emails, trimmed and lowercased, ignoring empty entries", () => {
+  it("reads a comma list of emails, trimmed and lowercased", () => {
     const result = configSchemaForTest.safeParse(
-      validEnv({ OMNIO_ALLOWED_EMAILS: " Tester@Example.com, ,second@example.org " }),
+      validEnv({ OMNIO_ALLOWED_EMAILS: " Tester@Example.com, second@example.org " }),
     );
 
     assert.equal(result.success, true);
@@ -668,6 +668,20 @@ describe("voice Omnio configuration", () => {
       { kind: OmnioAllowlistEntryKind.GithubAccount, githubUserId: "7" },
     ]);
   });
+
+  // Only exactly "" means nobody; any other blank is a malformed list.
+  for (const value of [
+    " ",
+    "  \t ",
+    ",",
+    "tester@example.com,,github:1",
+    "tester@example.com, ,github:1",
+    "github:1,",
+  ]) {
+    it(`rejects the blank entries in ${JSON.stringify(value)}`, () => {
+      assert.equal(configSchemaForTest.safeParse(validEnv({ OMNIO_ALLOWED_EMAILS: value })).success, false);
+    });
+  }
 
   for (const entry of ["tester", "github:abc", "github:", "github:12a", "gitlab:1", "google:1", "@@@"]) {
     it(`rejects the invalid entry "${entry}"`, () => {
