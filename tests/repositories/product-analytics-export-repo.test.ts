@@ -331,6 +331,10 @@ describe("ProductAnalyticsExportRepository", () => {
       nullable("auto_compact"),
       nullable("question_count"),
       nullable("has_images"),
+      nullable("input_tokens"),
+      nullable("cache_read_tokens"),
+      nullable("cache_write_tokens"),
+      nullable("output_tokens"),
     ]);
   });
 
@@ -442,6 +446,17 @@ describe("ProductAnalyticsExportRepository", () => {
             approval_mode: "ask",
             missed_run_policy: "wait_for_next",
             auto_compact: "false",
+          },
+        },
+        {
+          ...desktopEvent,
+          eventName: ProductAnalyticsEventName.HarnessTurnUsage,
+          params: {
+            harness: "claude_code",
+            input_tokens: "1830",
+            cache_read_tokens: "412000",
+            cache_write_tokens: "9100",
+            output_tokens: "2650",
           },
         },
       ],
@@ -681,6 +696,21 @@ describe("ProductAnalyticsExportRepository", () => {
         platform: "MACOS",
         app_version: "1.2.3",
       },
+      {
+        harness: "claude_code",
+        input_tokens: "1830",
+        cache_read_tokens: "412000",
+        cache_write_tokens: "9100",
+        output_tokens: "2650",
+        event_name: "harness_turn_usage",
+        source_export_date: "2026-07-27",
+        received_at: "2026-07-27T23:30:00.000Z",
+        occurred_at_micros: "1785000000000123",
+        schema_version: 1,
+        user_key: "c".repeat(64),
+        platform: "MACOS",
+        app_version: "1.2.3",
+      },
     ]);
   });
 
@@ -694,7 +724,7 @@ describe("ProductAnalyticsExportRepository", () => {
     assert.ok(query);
     const [columnList, selectList] = query.sql.split("SELECT");
     const columns = (productAnalyticsPermanentTableSchemas.get("desktop_product_events") ?? []).map(({ name }) => name);
-    assert.equal(columns.length, 43);
+    assert.equal(columns.length, 47);
     assert.deepEqual(
       columnList
         .split("(")[1]

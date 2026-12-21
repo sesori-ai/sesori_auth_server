@@ -67,7 +67,8 @@ export type ProductAnalyticsPreferenceUpdateResult =
  * Permanent wire contract of `POST /product-analytics/events`. Installed desktop
  * apps cannot be re-pointed, so `schemaVersion: 1` stays accepted indefinitely
  * and changes are additive. This closed schema is the privacy boundary: every
- * parameter is a closed enum, so free text cannot be stored.
+ * parameter is a closed enum, or a bounded decimal count on
+ * `harness_turn_usage`, so free text cannot be stored.
  */
 export enum ProductAnalyticsEventName {
   AnalyticsSchemaReady = "analytics_schema_ready",
@@ -117,6 +118,8 @@ export enum ProductAnalyticsEventName {
   InboxQuestionPageFinished = "inbox_question_page_finished",
   InboxTodoFinished = "inbox_todo_finished",
   InboxTodoRefineRequested = "inbox_todo_refine_requested",
+  // The bridge's token counts for one finished harness turn, never its content.
+  HarnessTurnUsage = "harness_turn_usage",
 }
 
 // Uppercase to match GA4's IOS and ANDROID in the same warehouse column.
@@ -430,6 +433,13 @@ const workspaceKindSchema = z.enum(ProductAnalyticsWorkspaceKind);
 const feedbackSourceSchema = z.enum(ProductAnalyticsFeedbackSource);
 const onboardingSurfaceSchema = z.enum(ProductAnalyticsOnboardingSurface);
 
+// harness_turn_usage's counts never overlap: input_tokens excludes cache reads and
+// writes, and output_tokens includes reasoning. A cache count the harness doesn't
+// report is absent, not 0.
+// A string because every param is stored and exported as one. The monorepo's
+// auth_server_analytics_contract_test.dart pins this exact text.
+const tokenCountSchema = z.string().regex(/^(0|[1-9][0-9]{0,9})$/);
+
 const messageSubmissionShape = {
   submission_kind: z.enum(ProductAnalyticsSubmissionKind),
   input_mode: z.enum(ProductAnalyticsInputMode),
@@ -652,6 +662,16 @@ export const productAnalyticsEventBodySchema = z.discriminatedUnion("name", [
   }),
   eventBodySchema({ name: ProductAnalyticsEventName.InboxTodoRefineRequested, params: noEventParamsSchema }),
   eventBodySchema({ name: ProductAnalyticsEventName.DesktopLinkEmailed, params: noEventParamsSchema }),
+  eventBodySchema({
+    name: ProductAnalyticsEventName.HarnessTurnUsage,
+    params: z.strictObject({
+      harness: z.enum(ProductAnalyticsHarness),
+      input_tokens: tokenCountSchema,
+      cache_read_tokens: tokenCountSchema.optional(),
+      cache_write_tokens: tokenCountSchema.optional(),
+      output_tokens: tokenCountSchema,
+    }),
+  }),
 ]);
 
 export type ProductAnalyticsEventBody = z.infer<typeof productAnalyticsEventBodySchema>;

@@ -425,6 +425,8 @@ const EVENT_PARAMS: Record<string, Record<string, string[]>> = {
   inbox_todo_finished: { outcome: ["done", "dismissed"] },
   inbox_todo_refine_requested: {},
   desktop_link_emailed: {},
+  // The cache counts are optional; their own test covers their omission.
+  harness_turn_usage: { harness: HARNESSES, input_tokens: ["0", "1830"], output_tokens: ["0", "9999999999"] },
 };
 
 function paramCombinations(input: { params: Record<string, string[]> }): Record<string, string>[] {
@@ -457,8 +459,8 @@ const VALID_BODY = eventBody({ name: "session_permission_answered", params: { de
 const RATE_LIMIT_CLIENT_ADDRESS = "198.51.100.61";
 
 describe("Product analytics event schema", () => {
-  it("covers exactly the 44 contract events", () => {
-    assert.equal(Object.keys(EVENT_PARAMS).length, 44);
+  it("covers exactly the 45 contract events", () => {
+    assert.equal(Object.keys(EVENT_PARAMS).length, 45);
     assert.deepEqual(
       [...productAnalyticsEventBodySchema.options.map((option) => option.shape.name.value)].sort(),
       Object.keys(EVENT_PARAMS).sort(),
@@ -529,6 +531,28 @@ describe("Product analytics event schema", () => {
         params,
       });
       assert.equal(result.success, false, JSON.stringify(params));
+    }
+  });
+
+  it("accepts token counts only as decimal strings of up to 10 digits", () => {
+    const valid = { harness: "claude_code", input_tokens: "1830", output_tokens: "2650" };
+    const parse = (params: Record<string, unknown>) =>
+      productAnalyticsEventBodySchema.safeParse({ ...eventBody({ name: "harness_turn_usage", params: {} }), params });
+
+    for (const cache of [
+      {},
+      { cache_read_tokens: "412000" },
+      { cache_write_tokens: "9100" },
+      { cache_read_tokens: "0", cache_write_tokens: "9999999999" },
+    ]) {
+      const result = parse({ ...valid, ...cache });
+      assert.deepEqual(result.success ? result.data.params : null, { ...valid, ...cache });
+    }
+
+    for (const key of ["input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens"]) {
+      for (const count of ["", "-1", "01", "1.5", "1e3", " 1", "1\n", "12a", "10000000000", 1830, null]) {
+        assert.equal(parse({ ...valid, [key]: count }).success, false, `${key} ${JSON.stringify(count)}`);
+      }
     }
   });
 
