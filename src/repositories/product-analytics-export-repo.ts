@@ -108,6 +108,11 @@ const desktopEventParamColumns = [
   // question_page_finished.
   "question_count",
   "has_images",
+  // harness_turn_usage; the cache counts are NULL when the harness doesn't report them.
+  "input_tokens",
+  "cache_read_tokens",
+  "cache_write_tokens",
+  "output_tokens",
 ];
 
 // Every other wire param is stored under its own name.

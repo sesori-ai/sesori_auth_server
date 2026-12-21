@@ -157,7 +157,8 @@ present. There is no public endpoint that creates or clears the tombstone.
 ### Product analytics events
 
 This is the desktop app's route for product events, because it has no Firebase SDK. The closed schema is the privacy
-boundary: every parameter is a closed enum, and the server derives `userKey` from the JWT.
+boundary: every parameter is a closed enum, except `harness_turn_usage`'s token counts, which are decimal strings of up
+to 10 digits. The server derives `userKey` from the JWT.
 
 `POST /product-analytics/events` takes one event as JSON, up to 1024 bytes, and is limited to 60 requests per minute per
 account. `schemaVersion: 1` is a permanent contract with installed apps, so changes must stay additive.
