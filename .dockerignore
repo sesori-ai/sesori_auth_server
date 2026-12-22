@@ -11,6 +11,7 @@ keys/
 !assets/legal/
 !assets/legal/terms.md
 !assets/legal/privacy.md
+!assets/legal/cookies.md
 tests/
 /scripts/
 .sops.yaml
