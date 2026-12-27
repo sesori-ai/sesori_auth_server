@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { VoiceService } from "../../src/services/voice-service.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
-import type { GlossaryService } from "../../src/services/glossary-service.js";
 import type { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import { AsyncTranscriptionPublicErrorPolicy } from "../../src/types/transcription.js";
 
@@ -29,12 +28,6 @@ function createService(usage: {
     incrementTranscriptionSeconds: usage.incrementTranscriptionSeconds,
   } as unknown as DailyUsageRepository;
 
-  const glossaryService = {
-    async getContextWords(): Promise<string[]> {
-      return [];
-    },
-  } as unknown as GlossaryService;
-
   const transcriptionClient: AsyncTranscriptionClient = {
     async transcribe() {
       return { text: "hello", durationSeconds: DURATION_SECONDS };
@@ -43,7 +36,6 @@ function createService(usage: {
 
   return new VoiceService({
     transcriptionClient,
-    glossaryService,
     dailyUsageRepo,
     dailyLimitSeconds: DAILY_LIMIT_SECONDS,
     publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy.DetailedV1,
@@ -53,7 +45,6 @@ function createService(usage: {
 async function transcribe(service: VoiceService) {
   return service.transcribe({
     userId: USER_ID,
-    projectKey: null,
     fileBuffer: Buffer.from("audio"),
     filename: "a.m4a",
     mimetype: "audio/m4a",

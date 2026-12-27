@@ -117,7 +117,6 @@ describe("SonioxRealtimeClient", () => {
     });
     const session = await client.connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => {},
     });
@@ -139,7 +138,6 @@ describe("SonioxRealtimeClient", () => {
 
     await client.connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 44100, channels: 1 },
-      terms: ["Sesori"],
       maxAudioDurationMs: 1_000,
       signal: undefined,
       onEvent: (event) => events.push(event),
@@ -157,27 +155,10 @@ describe("SonioxRealtimeClient", () => {
       enable_speaker_diarization: false,
       context: {
         general: [{ key: "topic", value: "Dictating instructions to an AI assistant" }],
-        terms: ["Sesori"],
       },
     });
     assert.equal(isSessionOptions(session.options), true);
     assert.deepEqual(events, []);
-  });
-
-  it("still sends the topic when there are no glossary terms", async () => {
-    const session = new FakeRealtimeSession(null, null);
-
-    await createClient(session).connect({
-      audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
-      maxAudioDurationMs: 1_000,
-      signal: undefined,
-      onEvent: () => {},
-    });
-
-    assert.deepEqual((session.config as { context?: unknown } | null)?.context, {
-      general: [{ key: "topic", value: "Dictating instructions to an AI assistant" }],
-    });
   });
 
   it("does not arm the session-lifetime signal with the connect deadline", async () => {
@@ -189,7 +170,6 @@ describe("SonioxRealtimeClient", () => {
     const caller = new AbortController();
     const realtimeSession = await createClient(session).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 60_000,
       signal: caller.signal,
       onEvent: () => {},
@@ -213,7 +193,6 @@ describe("SonioxRealtimeClient", () => {
     const events: unknown[] = [];
     const realtimeSession = await createClient(session).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: (event) => events.push(event),
     });
@@ -237,7 +216,6 @@ describe("SonioxRealtimeClient", () => {
     const events: unknown[] = [];
     const realtimeSession = await createClient(session).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: (event) => events.push(event),
     });
@@ -261,7 +239,6 @@ describe("SonioxRealtimeClient", () => {
     const cancelled = new FakeRealtimeSession(null, null);
     const cancelledSession = await createClient(cancelled).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });
@@ -271,7 +248,6 @@ describe("SonioxRealtimeClient", () => {
     const failed = new FakeRealtimeSession(null, null);
     const failedSession = await createClient(failed).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });
@@ -300,7 +276,6 @@ describe("SonioxRealtimeClient", () => {
       const session = new FakeRealtimeSession(null, null);
       const realtimeSession = await createClient(session).connect({
         audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-        terms: [],
         maxAudioDurationMs: 1_000,
         onEvent: () => undefined,
       });
@@ -321,7 +296,6 @@ describe("SonioxRealtimeClient", () => {
     await assert.rejects(
       createClient(new FakeRealtimeSession(null, null)).connect({
         audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-        terms: [],
         maxAudioDurationMs: 1_000,
         signal: callerAbort.signal,
         onEvent: () => undefined,
@@ -335,7 +309,6 @@ describe("SonioxRealtimeClient", () => {
     await assert.rejects(
       createClient(hanging).connect({
         audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-        terms: [],
         maxAudioDurationMs: 1_000,
         onEvent: () => undefined,
       }),
@@ -353,7 +326,6 @@ describe("SonioxRealtimeClient", () => {
     await assert.rejects(
       createClient(session).connect({
         audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-        terms: [],
         maxAudioDurationMs: 1_000,
         onEvent: () => undefined,
       }),
@@ -369,7 +341,6 @@ describe("SonioxRealtimeClient", () => {
     const auth = new FakeRealtimeSession(null, null);
     const authSession = await createClient(auth).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });
@@ -387,7 +358,6 @@ describe("SonioxRealtimeClient", () => {
     const capacity = new FakeRealtimeSession(null, null);
     const capacitySession = await createClient(capacity).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });
@@ -405,7 +375,6 @@ describe("SonioxRealtimeClient", () => {
     const session = new FakeRealtimeSession(null, null);
     const realtimeSession = await createClient(session).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });
@@ -425,7 +394,6 @@ describe("SonioxRealtimeClient", () => {
     const session = new FakeRealtimeSession(null, null);
     const realtimeSession = await createClient(session).connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 16000, channels: 1 },
-      terms: [],
       maxAudioDurationMs: 1_000,
       onEvent: () => undefined,
     });

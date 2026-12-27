@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
-import { ProjectGlossaryScopeType } from "../../src/models/voice.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
   TranscriptionFailure,
@@ -16,10 +15,8 @@ const BOUNDARY = "----TestBoundaryVoiceService";
 /** Provider stub whose next outcome each test sets. */
 class StubTranscriptionClient implements AsyncTranscriptionClient {
   next: (() => Promise<TranscriptionResult>) | null = null;
-  lastTerms: string[] | null = null;
 
-  async transcribe(request: { terms: string[] }): Promise<TranscriptionResult> {
-    this.lastTerms = request.terms;
+  async transcribe(): Promise<TranscriptionResult> {
     if (!this.next) {
       return { text: "default text", durationSeconds: 1 };
     }
@@ -262,42 +259,5 @@ describe("VoiceService provider failure mapping", () => {
       retryable: false,
     });
     assert.equal(exhausted.headers["retry-after"], undefined);
-  });
-
-  it("passes the project's glossary terms to the provider", async () => {
-    const user = await ctx.createUser();
-    const projectKey = `prj_v1_${"A".repeat(43)}`;
-    await ctx.app.inject({
-      method: "POST",
-      url: "/voice/glossary",
-      headers: { authorization: `Bearer ${user.accessToken}`, "content-type": "application/json" },
-      payload: JSON.stringify({
-        scope: { type: ProjectGlossaryScopeType.repository, projectKey },
-        words: ["Sesori"],
-      }),
-    });
-
-    const { body, contentType } = multipart();
-    const withKey = Buffer.concat([
-      Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="projectKey"\r\n\r\n${projectKey}\r\n`),
-      body,
-    ]);
-
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: { authorization: `Bearer ${user.accessToken}`, "content-type": contentType },
-      payload: withKey,
-    });
-
-    assert.equal(res.statusCode, 200);
-    assert.deepEqual(provider.lastTerms, ["Sesori"]);
-  });
-
-  it("sends no terms when the request omits a project key", async () => {
-    const user = await ctx.createUser();
-
-    assert.equal((await post({ accessToken: user.accessToken })).statusCode, 200);
-    assert.deepEqual(provider.lastTerms, []);
   });
 });

@@ -206,7 +206,6 @@ async function startSession(args: SocketMessageArgs): Promise<void> {
     args.context.startAbortController = startAbortController;
     args.context.session = await args.context.realtimeService.start({
       userId: getAuthenticatedUserId(args.context.request),
-      projectKey: startFrame.data.projectKey,
       audio: startFrame.data.audio,
       callbacks: createCallbacks(args.context),
       signal: startAbortController.signal,

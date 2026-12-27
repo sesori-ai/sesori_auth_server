@@ -26,7 +26,6 @@ import { InstallScriptService } from "./services/install-script-service.js";
 import { BridgeRepository } from "./repositories/bridge-repo.js";
 import { DailyUsageRepository } from "./repositories/daily-usage-repo.js";
 import { DeviceTokenRepository } from "./repositories/device-token-repo.js";
-import { GlossaryEntryRepository } from "./repositories/glossary-entry-repo.js";
 import { OAuthAccountRepository } from "./repositories/oauth-account-repo.js";
 import { PasswordAccountRepository } from "./repositories/password-account-repo.js";
 import { UserRepository } from "./repositories/user-repo.js";
@@ -50,7 +49,6 @@ import { NotificationService } from "./services/notification-service.js";
 import { PendingAuthStore } from "./services/pending-auth-store.js";
 import { SessionMetadataService } from "./services/session-metadata-service.js";
 import { TokenService } from "./services/token-service.js";
-import { GlossaryService } from "./services/glossary-service.js";
 import { VoiceService } from "./services/voice-service.js";
 import { OmnioAccessPolicy } from "./services/omnio-access-policy.js";
 import { OmnioInteractionService } from "./services/omnio-interaction-service.js";
@@ -109,7 +107,6 @@ async function main() {
   await userRepo.assertProductAnalyticsPreferenceBackfillComplete();
   const oauthAccountRepo = new OAuthAccountRepository(dbAccessor);
   const passwordAccountRepo = new PasswordAccountRepository(dbAccessor);
-  const glossaryRepo = new GlossaryEntryRepository(dbAccessor);
   const dailyUsageRepo = new DailyUsageRepository(dbAccessor);
   const deviceTokenRepo = new DeviceTokenRepository(dbAccessor);
   const backfilledDeviceTokens = await deviceTokenRepo.backfillKind();
@@ -162,7 +159,7 @@ async function main() {
   });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
-  const bridgeService = new BridgeService({ bridgeRepo, glossaryRepo, bridgeStateTracker });
+  const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker });
   const activationService = new ActivationService({
     activationStateRepo,
     bridgeRepo,
@@ -216,7 +213,6 @@ async function main() {
     bridgeService,
     emailResolver: new OptionalEmailRecipientRepository(dbAccessor),
   });
-  const glossaryService = new GlossaryService({ glossaryRepo, bridgeRepo });
 
   // Exactly one async provider is selected at startup; a failed request is
   // never retried against the other provider.
@@ -247,7 +243,6 @@ async function main() {
 
   const voiceService = new VoiceService({
     transcriptionClient,
-    glossaryService,
     dailyUsageRepo,
     dailyLimitSeconds: config.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
     publicErrorPolicy: transcriptionPublicErrorPolicy,
@@ -266,7 +261,6 @@ async function main() {
             model: config.SONIOX_REALTIME_MODEL,
             connectTimeoutMs: config.REALTIME_CONNECT_TIMEOUT_MS,
           }),
-          glossaryService,
           dailyUsageRepo,
           policy: {
             dailyLimitSeconds: config.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
@@ -322,7 +316,6 @@ async function main() {
     bridgeService,
     tokenService,
     voiceService,
-    glossaryService,
     sessionMetadataService,
     voiceOmnio,
     desktopLinkEmailService,

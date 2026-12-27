@@ -6,7 +6,7 @@ import {
 import {
   RealtimeAudioEncoding,
   RealtimeProviderEventType,
-  toSonioxContext,
+  createSonioxContext,
   type RealtimeProviderEvent,
   type SonioxContext,
 } from "../types/transcription.js";
@@ -117,7 +117,7 @@ export class SonioxRealtimeClient implements RealtimeTranscriptionClient {
       enable_endpoint_detection: false,
       enable_language_identification: false,
       enable_speaker_diarization: false,
-      context: toSonioxContext(request.terms),
+      context: createSonioxContext(),
     };
   }
 }

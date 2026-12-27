@@ -2,77 +2,44 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BridgeConnectionNotificationPolicy, BridgeStatus } from "../../src/models/bridge.js";
 import type { BridgeRepository } from "../../src/repositories/bridge-repo.js";
-import type { GlossaryEntryRepository } from "../../src/repositories/glossary-entry-repo.js";
 import { BridgeService } from "../../src/services/bridge-service.js";
 import type { BridgeStateTracker } from "../../src/services/bridge-state-tracker.js";
 
-function createService(args: { bridgeRepo: object; glossaryRepo: object; bridgeStateTracker: object }): BridgeService {
+function createService(args: { bridgeRepo: object; bridgeStateTracker: object }): BridgeService {
   return new BridgeService({
     bridgeRepo: args.bridgeRepo as unknown as BridgeRepository,
-    glossaryRepo: args.glossaryRepo as unknown as GlossaryEntryRepository,
     bridgeStateTracker: args.bridgeStateTracker as unknown as BridgeStateTracker,
   });
 }
 
-describe("BridgeService glossary cleanup", () => {
-  it("cancels an individually revoked bridge timer before cleanup can fail", async () => {
-    const events: string[] = [];
+describe("BridgeService revocation", () => {
+  it("cancels an individually revoked bridge timer", async () => {
+    const cancelled: string[] = [];
     const service = createService({
-      bridgeRepo: {
-        revoke: async () => {
-          events.push("revoke");
-          return true;
-        },
-      },
-      glossaryRepo: {
-        deleteByUserAndBridge: async () => {
-          events.push("cleanup");
-          throw new Error("cleanup failed");
-        },
-      },
+      bridgeRepo: { revoke: async () => true },
       bridgeStateTracker: {
-        cancelPendingForBridge: () => events.push("cancel"),
+        cancelPendingForBridge: (_userId: string, bridgeId: string) => cancelled.push(bridgeId),
       },
     });
 
-    await assert.rejects(() => service.revokeForUser("user", "br_bridge0001"), /cleanup failed/);
-    assert.deepEqual(events, ["revoke", "cancel", "cleanup"]);
+    assert.equal(await service.revokeForUser("user", "br_bridge0001"), true);
+    assert.deepEqual(cancelled, ["br_bridge0001"]);
   });
 
-  it("cancels new timers, filters bounded glossary owners, and bulk deletes only revoked rows", async () => {
-    const events: string[] = [];
+  it("cancels the timer of every bridge revoked at once", async () => {
+    const cancelled: string[] = [];
     const service = createService({
       bridgeRepo: {
         revokeAllForUser: async () => [{ bridgeId: "br_bridge0001" }, { bridgeId: "br_bridge0002" }],
-        findRevokedIdsForUser: async (args: { bridgeIds: string[] }) => {
-          events.push(`filter:${args.bridgeIds.join(",")}`);
-          return args.bridgeIds.filter((bridgeId) => bridgeId !== "br_concurrent");
-        },
-      },
-      glossaryRepo: {
-        findBridgeLocalOwnerIdsByUser: async () => {
-          events.push("candidates");
-          return ["br_bridge0001", "br_bridge0002", "br_concurrent"];
-        },
-        deleteByUserAndBridges: async (args: { bridgeIds: string[] }) => {
-          events.push(`cleanup:${args.bridgeIds.join(",")}`);
-          return 2;
-        },
       },
       bridgeStateTracker: {
-        cancelPendingForBridge: (_userId: string, bridgeId: string) => events.push(`cancel:${bridgeId}`),
+        cancelPendingForBridge: (_userId: string, bridgeId: string) => cancelled.push(bridgeId),
       },
     });
 
     await service.revokeAllForUser("user");
 
-    assert.deepEqual(events, [
-      "cancel:br_bridge0001",
-      "cancel:br_bridge0002",
-      "candidates",
-      "filter:br_bridge0001,br_bridge0002,br_concurrent",
-      "cleanup:br_bridge0001,br_bridge0002",
-    ]);
+    assert.deepEqual(cancelled, ["br_bridge0001", "br_bridge0002"]);
   });
 });
 
@@ -90,7 +57,6 @@ describe("BridgeService connection observation", () => {
           throw new Error("must not mutate status");
         },
       },
-      glossaryRepo: {},
       bridgeStateTracker: {
         markConnectionObserved: () => events.push("observe"),
       },
@@ -121,7 +87,6 @@ describe("BridgeService status reports", () => {
           nickname: "Work Mac",
         }),
       },
-      glossaryRepo: {},
       bridgeStateTracker: {
         handleStatusChangeForBridge: (args: unknown) => tracked.push(args),
       },

@@ -272,11 +272,12 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys and issue reports. Delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
+Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys, stored glossary words and issue reports. A glossary-erasure request deletes only the stored glossary words (the `glossaryEntries` line below). For an account deletion, delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
 
 ```js
 db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
 db.deviceKeys.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
+db.glossaryEntries.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
 ```
 
 ### Issue reports
@@ -724,40 +725,17 @@ fatal, as does the hard deadline. Treat a nonzero exit on shutdown as a real
 fault to investigate; treat a `disposal degraded` log line on an otherwise clean
 exit as informational.
 
-## Project-scoped glossary
+## Retired project glossary
 
-The bridge derives opaque `prj_v1_` keys without sending repository origins or
-local paths to auth. A project with a network `origin` hashes the canonical
-origin and uses an account-scoped `repository` variant shared by that account's
-bridges. Other projects hash bridge identity plus normalized local path and use
-a `bridge_local` variant whose required `bridgeId` enables deletion when that
-bridge is removed.
+The project glossary no longer exists. Bridges up to 1.16 still call `GET`,
+`POST` and `DELETE /voice/glossary`; the routes require authentication, answer
+empty and store nothing. Apps up to 1.16 still send a `projectKey` with
+`POST /voice/transcribe` and in the realtime start message; it is ignored.
 
-Persisted and mutation scopes are discriminated variants: repository scope has
-only `{ type, projectKey }`, while bridge-local scope requires
-`{ type, projectKey, bridgeId }`. There is no nullable ownership field or
-fallback shape. The server validates active bridge ownership before and after a
-bridge-local insertion so revocation cannot race vocabulary back into storage.
-Repository scope documents survive bridge removal; bridge-local scope documents
-do not. Each exact scope has one MongoDB document containing its `words` array;
-project reads flatten and deduplicate words across those ownership documents.
-
-Glossary CRUD requires a project key: `GET /voice/glossary?projectKey=…`, while
-`POST` and `DELETE /voice/glossary` use the exact `{ scope, words }` ownership
-variant. `POST /voice/transcribe` accepts an optional
-`projectKey` multipart field; omission means no glossary context is applied and
-never falls back to a global glossary.
-Safety caps are 100 words per request, 500 per project, 20,000 per user, 200
-characters per word, and an 8,000-character provider context. Caps are checked
-per request rather than serialized, so concurrent requests may narrowly exceed
-them. A compound unique index enforces one document per exact scope, and atomic
-`$addToSet`/`$pull` updates keep words idempotent within that document.
-
-This scope-document schema intentionally has no data migration. Before deploying
-it, purge or drop `glossaryEntries`; existing vocabulary will be republished by
-bridges. At startup, the runtime drops stale non-`_id` glossary indexes only after
-proving the collection is empty, then creates the scoped-document indexes.
-Unexpected data fails startup rather than being guessed, migrated, or deleted.
+Words stored before the removal are still in the `glossaryEntries` collection.
+The server neither reads nor writes it, and revoking a bridge no longer deletes
+from it. Until the collection is dropped, an account-deletion or
+glossary-erasure request must delete that account's documents; see [Feedback](#feedback).
 
 ## Async transcription providers
 

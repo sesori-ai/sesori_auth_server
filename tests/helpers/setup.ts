@@ -17,7 +17,6 @@ import { StateStore } from "../../src/lib/state-store.js";
 import { BridgeRepository } from "../../src/repositories/bridge-repo.js";
 import { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import { DeviceTokenRepository } from "../../src/repositories/device-token-repo.js";
-import { GlossaryEntryRepository } from "../../src/repositories/glossary-entry-repo.js";
 import { OAuthAccountRepository } from "../../src/repositories/oauth-account-repo.js";
 import { PasswordAccountRepository } from "../../src/repositories/password-account-repo.js";
 import { UserRepository } from "../../src/repositories/user-repo.js";
@@ -38,7 +37,6 @@ import { SessionMetadataService } from "../../src/services/session-metadata-serv
 import { InstallScriptService } from "../../src/services/install-script-service.js";
 import { LegalDocumentService } from "../../src/services/legal-document-service.js";
 import { TokenService } from "../../src/services/token-service.js";
-import { GlossaryService } from "../../src/services/glossary-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
 import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
@@ -86,7 +84,6 @@ export type TestContext = {
   tokenService: TokenService;
   pendingAuthStore: PendingAuthStore;
   appClientPresenceService: AppClientPresenceService;
-  glossaryService: GlossaryService;
   cleanup: () => Promise<void>;
   createUser: (opts?: {
     provider?: string;
@@ -114,7 +111,6 @@ export type TestAppOverrides = {
   settingsService?: SettingsService;
   issueReportGithub?: GithubIssueCreator;
   emailSender?: TransactionalEmailSender;
-  glossaryService?: GlossaryService;
   voiceService?: VoiceService;
   /** Registers the Omnio routes when set; they stay unregistered by default, as without a US Soniox key. */
   omnioInteractionService?: OmnioInteractionService | null;
@@ -218,7 +214,6 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const userRepo = new UserRepository(dbAccessor);
   const oauthAccountRepo = new OAuthAccountRepository(dbAccessor);
   const passwordAccountRepo = new PasswordAccountRepository(dbAccessor);
-  const glossaryRepo = new GlossaryEntryRepository(dbAccessor);
   const dailyUsageRepo = new DailyUsageRepository(dbAccessor);
   const deviceTokenRepo = new DeviceTokenRepository(dbAccessor);
   const bridgeRepo = new BridgeRepository(dbAccessor);
@@ -257,7 +252,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const notificationService =
     overrides?.notificationService ?? new NotificationService(deviceTokenRepo, null, settingsService);
   const bridgeStateTracker = overrides?.bridgeStateTracker ?? new BridgeStateTracker({ notificationService });
-  const bridgeService = overrides?.bridgeService ?? new BridgeService({ bridgeRepo, glossaryRepo, bridgeStateTracker });
+  const bridgeService = overrides?.bridgeService ?? new BridgeService({ bridgeRepo, bridgeStateTracker });
   const activationService =
     overrides?.activationService ??
     new ActivationService({ activationStateRepo, bridgeRepo, dailyUsageRepo, deviceTokenRepo, userRepo });
@@ -279,12 +274,10 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     bridgeService,
     emailResolver: new OptionalEmailRecipientRepository(dbAccessor),
   });
-  const glossaryService = overrides?.glossaryService ?? new GlossaryService({ glossaryRepo, bridgeRepo });
   const voiceService =
     overrides?.voiceService ??
     new VoiceService({
       transcriptionClient: overrides?.asyncTranscriptionClient ?? openai,
-      glossaryService,
       dailyUsageRepo,
       dailyLimitSeconds: effectiveConfig.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
       publicErrorPolicy:
@@ -312,7 +305,6 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     bridgeService,
     tokenService,
     voiceService,
-    glossaryService,
     sessionMetadataService,
     voiceOmnio: {
       accessPolicy: new OmnioAccessPolicy({ allowlist: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
@@ -457,7 +449,6 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     tokenService,
     pendingAuthStore,
     appClientPresenceService,
-    glossaryService,
     cleanup,
     createUser,
     createExpiredRefreshToken,

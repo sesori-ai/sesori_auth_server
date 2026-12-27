@@ -12,7 +12,6 @@ import type { DailyUsageRepository } from "../../src/repositories/daily-usage-re
 import { startRealtimeSocket } from "../../src/routes/voice-realtime-socket.js";
 import type { RealtimeRoutePolicy } from "../../src/routes/voice-realtime-support.js";
 import { createShutdownHandler } from "../../src/shutdown.js";
-import type { GlossaryService } from "../../src/services/glossary-service.js";
 import { RealtimeAdmissionError } from "../../src/services/realtime-transcription-errors.js";
 import {
   RealtimeTranscriptionService,
@@ -235,12 +234,6 @@ class ShutdownProviderClient implements RealtimeTranscriptionClient {
   }
 }
 
-class EmptyGlossaryService {
-  async getContextWords(): Promise<readonly string[]> {
-    return [];
-  }
-}
-
 /**
  * Stands in for the MongoDB usage write the terminal path awaits. The delay is
  * what makes the ordering observable: the frame can only reach the client if
@@ -271,11 +264,11 @@ function testRoutePolicy(overrides: Partial<RealtimeRoutePolicy> = {}): Realtime
   };
 }
 
-function validStartFrame(): string {
+function validStartFrame(projectKey: string | null = null): string {
   return JSON.stringify({
     type: "start",
     protocolVersion: 1,
-    projectKey: null,
+    projectKey,
     audio: { encoding: "pcm_s16le", sampleRate: 16000, channels: 1 },
   });
 }
@@ -414,6 +407,22 @@ describe("voice realtime route", () => {
       socket.send(Buffer.from([0, 0]));
       await nextTurn();
       assert.equal(realtimeService.sessions.at(-1)?.audioFrames.length, 1);
+      socket.terminate();
+    });
+
+    it("accepts and ignores the project key a 1.16 app sends in its start frame", async () => {
+      const user = await ctx.createUser();
+      const socket = await ctx.app.injectWS("/voice/realtime", {
+        headers: { authorization: `Bearer ${user.accessToken}` },
+      });
+      const ready = nextMessage(socket);
+
+      socket.send(validStartFrame(`prj_v1_${"A".repeat(43)}`));
+
+      assert.equal(((await ready) as { type: string }).type, "ready");
+      const start = realtimeService.starts.at(-1);
+      assert.equal(start?.userId, user.userId);
+      assert.equal("projectKey" in start, false);
       socket.terminate();
     });
 
@@ -1384,7 +1393,6 @@ describe("voice realtime route", () => {
       const provider = new ShutdownProviderClient();
       const realtimeService = new RealtimeTranscriptionService({
         realtimeClient: provider,
-        glossaryService: new EmptyGlossaryService() as unknown as GlossaryService,
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
       });
@@ -1434,7 +1442,6 @@ describe("voice realtime route", () => {
     it("delivers service_restarting to a socket awaiting its first frame during shutdown", async () => {
       const realtimeService = new RealtimeTranscriptionService({
         realtimeClient: new ShutdownProviderClient(),
-        glossaryService: new EmptyGlossaryService() as unknown as GlossaryService,
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
       });

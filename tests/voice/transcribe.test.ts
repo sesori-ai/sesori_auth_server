@@ -7,7 +7,6 @@ import { VoiceService } from "../../src/services/voice-service.js";
 import { BadGatewayError } from "../../src/lib/errors.js";
 import { todayUtcDateKey, DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import type { DailyUsage } from "../../src/models/documents.js";
-import { ProjectGlossaryScopeType } from "../../src/models/voice.js";
 import { MongoDbDatabase, AuthDbCollection } from "../../src/types/mongo.js";
 
 const BOUNDARY = "----TestBoundary9876543210";
@@ -286,140 +285,43 @@ describe("POST /voice/transcribe", () => {
     assert.equal(typeof limited.headers["retry-after"], "string");
   });
 
-  async function seedGlossary(accessToken: string, projectKey: string, words: string[]): Promise<void> {
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/glossary",
-      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-      payload: JSON.stringify({ scope: { type: ProjectGlossaryScopeType.repository, projectKey }, words }),
-    });
-    assert.equal(res.statusCode, 200);
-  }
-
-  /**
-   * Captures the glossary terms handed to the provider. Prompt rendering now
-   * lives in the adapter, so the observable contract at this seam is the terms
-   * list the service selected for the request's project.
-   */
-  function capturePrompt(text: string, durationSeconds: number): { read: () => string | undefined } {
-    let capturedTerms: string[] | undefined;
-    mock.method(OpenAIClient.prototype, "transcribe", async (request: { terms: string[] }) => {
-      capturedTerms = request.terms;
-      return { text, durationSeconds };
-    });
-    return { read: () => (capturedTerms && capturedTerms.length > 0 ? capturedTerms.join(", ") : undefined) };
-  }
-
-  it("passes the requested project's glossary words in the prompt to OpenAI", async () => {
+  it("transcribes the same with a 1.16 projectKey, before or after the audio part, and without one", async () => {
     const user = await ctx.createUser();
-    await seedGlossary(user.accessToken, PROJECT_KEY, ["Sesori", "XChaCha20"]);
-    await seedGlossary(user.accessToken, OTHER_PROJECT_KEY, ["OtherProjectTerm"]);
-
-    const prompt = capturePrompt("Sesori uses XChaCha20 encryption.", 5);
-    const { body, contentType } = buildMultipartPayload({
-      fieldName: "audio",
-      filename: "test.m4a",
-      content: Buffer.from("fake-audio-data-for-testing"),
-      contentType: "audio/m4a",
-      fields: [{ name: "projectKey", value: PROJECT_KEY }],
+    let captured: object | undefined;
+    mock.method(OpenAIClient.prototype, "transcribe", async (request: object) => {
+      captured = request;
+      return { text: "Hello world.", durationSeconds: 3 };
     });
 
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: {
-        authorization: `Bearer ${user.accessToken}`,
-        "content-type": contentType,
-      },
-      payload: body,
-    });
+    const projectKeyField = [{ name: "projectKey", value: PROJECT_KEY }];
+    for (const { fields, fieldsFirst } of [
+      { fields: projectKeyField, fieldsFirst: true },
+      { fields: projectKeyField, fieldsFirst: false },
+      { fields: [], fieldsFirst: false },
+    ]) {
+      captured = undefined;
+      const { body, contentType } = buildMultipartPayload({
+        fieldName: "audio",
+        filename: "test.m4a",
+        content: Buffer.from("fake-audio-data-for-testing"),
+        contentType: "audio/m4a",
+        fields,
+        fieldsFirst,
+      });
 
-    assert.equal(res.statusCode, 200);
-    const capturedPrompt = prompt.read();
-    assert.ok(capturedPrompt, "A prompt should have been passed to OpenAI");
-    assert.ok(capturedPrompt.includes("Sesori"), "Prompt should contain glossary word 'Sesori'");
-    assert.ok(capturedPrompt.includes("XChaCha20"), "Prompt should contain glossary word 'XChaCha20'");
-    assert.ok(!capturedPrompt.includes("OtherProjectTerm"), "Prompt must not leak another project's terms");
-  });
+      const res = await ctx.app.inject({
+        method: "POST",
+        url: "/voice/transcribe",
+        headers: {
+          authorization: `Bearer ${user.accessToken}`,
+          "content-type": contentType,
+        },
+        payload: body,
+      });
 
-  it("accepts the projectKey field before the audio part", async () => {
-    const user = await ctx.createUser();
-    await seedGlossary(user.accessToken, PROJECT_KEY, ["Sesori"]);
-
-    const prompt = capturePrompt("Sesori.", 2);
-    const { body, contentType } = buildMultipartPayload({
-      fieldName: "audio",
-      filename: "test.m4a",
-      content: Buffer.from("fake-audio-data-for-testing"),
-      contentType: "audio/m4a",
-      fields: [{ name: "projectKey", value: PROJECT_KEY }],
-      fieldsFirst: true,
-    });
-
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: {
-        authorization: `Bearer ${user.accessToken}`,
-        "content-type": contentType,
-      },
-      payload: body,
-    });
-
-    assert.equal(res.statusCode, 200);
-    assert.ok(prompt.read()?.includes("Sesori"));
-  });
-
-  it("sends no prompt when the requested project has no glossary entries", async () => {
-    const user = await ctx.createUser();
-
-    const prompt = capturePrompt("Hello world.", 3);
-    const { body, contentType } = buildMultipartPayload({
-      fieldName: "audio",
-      filename: "test.m4a",
-      content: Buffer.from("fake-audio-data-for-testing"),
-      contentType: "audio/m4a",
-      fields: [{ name: "projectKey", value: PROJECT_KEY }],
-    });
-
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: {
-        authorization: `Bearer ${user.accessToken}`,
-        "content-type": contentType,
-      },
-      payload: body,
-    });
-
-    assert.equal(res.statusCode, 200);
-    assert.equal(prompt.read(), undefined, "No prompt should be sent when the project glossary is empty");
-  });
-
-  it("sends no prompt when a legacy client omits projectKey even if other projects have terms", async () => {
-    const user = await ctx.createUser();
-    await seedGlossary(user.accessToken, PROJECT_KEY, ["Sesori"]);
-
-    const prompt = capturePrompt("Hello world.", 3);
-    const { body, contentType } = buildMultipartPayload({
-      fieldName: "audio",
-      filename: "test.m4a",
-      content: Buffer.from("fake-audio-data-for-testing"),
-      contentType: "audio/m4a",
-    });
-
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: {
-        authorization: `Bearer ${user.accessToken}`,
-        "content-type": contentType,
-      },
-      payload: body,
-    });
-
-    assert.equal(res.statusCode, 200);
-    assert.equal(prompt.read(), undefined, "Omitted project context must never fall back to a global glossary");
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(Object.keys(captured ?? {}).sort(), ["audio", "filename", "mimeType", "signal"]);
+    }
   });
 
   it("returns 400 for malformed, duplicated, or unknown multipart text fields", async () => {
