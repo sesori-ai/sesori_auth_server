@@ -18,7 +18,6 @@ import {
   NotificationSendOutcome,
 } from "./notification.js";
 import { deviceIdSchema } from "./settings.js";
-import type { ProjectGlossaryScope } from "./voice.js";
 import type { AccountStatus } from "../types/account.js";
 import {
   productAnalyticsExpectedRevisionSchema,
@@ -237,22 +236,8 @@ export type GlossaryListReply = {
   words: string[];
 };
 
-export type GlossaryAddBody = {
-  scope: ProjectGlossaryScope;
-  words: string[];
-};
-
 export type GlossaryAddReply = {
   added: string[];
-};
-
-export type GlossaryRemoveBody = {
-  scope: ProjectGlossaryScope;
-  words: string[];
-};
-
-export type GlossaryListQuery = {
-  projectKey: string;
 };
 
 export type GlossaryRemoveReply = {

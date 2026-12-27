@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { bridgeIdSchema } from "./bridge.js";
 import {
   RealtimeAudioEncoding,
   RealtimeChannelCount,
@@ -11,73 +10,11 @@ import {
   RealtimeServerEventType,
 } from "../types/transcription.js";
 
-export const projectKeySchema = z
-  .string()
-  .regex(/^prj_v1_[A-Za-z0-9_-]{43}$/)
-  .brand<"ProjectKey">();
-
-export type ProjectKey = z.infer<typeof projectKeySchema>;
-
-export enum ProjectGlossaryScopeType {
-  repository = "repository",
-  bridgeLocal = "bridge_local",
-}
-
-const repositoryProjectGlossaryScopeSchema = z
-  .object({
-    type: z.literal(ProjectGlossaryScopeType.repository),
-    projectKey: projectKeySchema,
-  })
-  .strict();
-
-const bridgeLocalProjectGlossaryScopeSchema = z
-  .object({
-    type: z.literal(ProjectGlossaryScopeType.bridgeLocal),
-    projectKey: projectKeySchema,
-    bridgeId: bridgeIdSchema,
-  })
-  .strict();
-
-export const projectGlossaryScopeSchema = z.discriminatedUnion("type", [
-  repositoryProjectGlossaryScopeSchema,
-  bridgeLocalProjectGlossaryScopeSchema,
-]);
-
-export type ProjectGlossaryScope = z.infer<typeof projectGlossaryScopeSchema>;
-
-export const normalizedGlossaryWordSchema = z
-  .string()
-  .min(1)
-  .max(200)
-  .refine((word) => word === word.trim(), { message: "Glossary word must already be normalized" });
-
-export const glossaryWordSchema = z.string().trim().pipe(normalizedGlossaryWordSchema);
-
-export const glossaryWordsSchema = z.array(glossaryWordSchema).min(1).max(100);
-
-export const glossaryAddBodySchema = z
-  .object({
-    scope: projectGlossaryScopeSchema,
-    words: glossaryWordsSchema,
-  })
-  .strict();
-
-export const glossaryRemoveBodySchema = z
-  .object({
-    scope: projectGlossaryScopeSchema,
-    words: glossaryWordsSchema,
-  })
-  .strict();
-
-export const glossaryListQuerySchema = z
-  .object({
-    projectKey: projectKeySchema,
-  })
-  .strict();
+// COMPATIBILITY 2026-12-27 (v1.16.0): Apps up to 1.16 send the key of their project; it is validated and ignored. Remove from the multipart form once no supported app sends it, and from the realtime start message once no supported app sends the field there, which later apps still do as null.
+const projectKeySchema = z.string().regex(/^prj_v1_[A-Za-z0-9_-]{43}$/);
 
 export const transcribeMultipartSchema = z
   .object({
-    // COMPATIBILITY 2026-08-06 (v0.1.0): Apps at or before 1.6.1 omit projectKey from multipart transcription requests. Require it after every supported app sends project context.
     projectKey: projectKeySchema.optional(),
   })
   .strict();

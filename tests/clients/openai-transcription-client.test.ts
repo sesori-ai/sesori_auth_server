@@ -8,7 +8,6 @@ type RequestOverrides = {
   readonly audio?: Buffer;
   readonly filename?: string;
   readonly mimeType?: string;
-  readonly terms?: string[];
   readonly signal?: AbortSignal;
 };
 
@@ -17,7 +16,6 @@ function request(overrides: RequestOverrides = {}) {
     audio: overrides.audio ?? Buffer.from("fake-audio"),
     filename: overrides.filename ?? "voice.m4a",
     mimeType: overrides.mimeType ?? "audio/m4a",
-    terms: overrides.terms ?? [],
     ...(overrides.signal ? { signal: overrides.signal } : {}),
   };
 }
@@ -81,26 +79,14 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     assert.equal(result.durationSeconds, 1);
   });
 
-  it("renders glossary terms through the shared prompt format", async (t) => {
+  it("sends no prompt", async (t) => {
     let captured: { prompt?: string } | undefined;
     t.mock.method(Transcriptions.prototype, "create", async (body: { prompt?: string }) => {
       captured = body;
       return { text: "ok" };
     });
 
-    await createClient().transcribe(request({ terms: ["Sesori", "HKDF"] }));
-
-    assert.equal(captured?.prompt, "The following terms may appear in the audio: Sesori, HKDF.");
-  });
-
-  it("sends no prompt when the request carries no terms", async (t) => {
-    let captured: { prompt?: string } | undefined;
-    t.mock.method(Transcriptions.prototype, "create", async (body: { prompt?: string }) => {
-      captured = body;
-      return { text: "ok" };
-    });
-
-    await createClient().transcribe(request({ terms: [] }));
+    await createClient().transcribe(request());
 
     assert.equal(captured?.prompt, undefined);
   });

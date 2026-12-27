@@ -5,7 +5,6 @@ import type {
   RealtimeTranscriptionSession,
   RealtimeConnectRequest,
 } from "../../src/clients/realtime-transcription-client.js";
-import type { ProjectKey } from "../../src/models/voice.js";
 import { realtimeServerEventSchema } from "../../src/models/voice.js";
 import type { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import {
@@ -16,7 +15,6 @@ import { RealtimeSessionController } from "../../src/services/realtime-session-c
 import type { RealtimeTimeoutScheduler } from "../../src/services/realtime-session-utils.js";
 import { RealtimeAdmissionError } from "../../src/services/realtime-transcription-errors.js";
 import { emitTerminalEvent } from "../../src/services/realtime-public-event-emitter.js";
-import type { GlossaryService } from "../../src/services/glossary-service.js";
 import {
   RealtimeAudioEncoding,
   RealtimeFinishedReason,
@@ -30,7 +28,6 @@ import {
 import { RecordingTimeoutScheduler } from "../helpers/recording-timeout-scheduler.js";
 
 const USER_ID = "6a7603577dee429b4d11b17a";
-const PROJECT_KEY = "prj_v1_xgjNDm_yyduAKisFHr498ZgcjIU1FACdyEj68wSmbhc" as ProjectKey;
 const POLICY: RealtimeTranscriptionPolicy = {
   dailyLimitSeconds: 10,
   maxSessionSeconds: 5,
@@ -49,31 +46,22 @@ type TestDeferred<T> = {
 };
 
 describe("RealtimeTranscriptionService", () => {
-  it("admits with exact project terms and reports quota-bound ready metadata", async () => {
-    const harness = createHarness({ usedSeconds: 7.2, terms: ["Sesori"] });
+  it("admits and reports quota-bound ready metadata", async () => {
+    const harness = createHarness({ usedSeconds: 7.2 });
 
-    const session = await harness.start({ projectKey: PROJECT_KEY });
+    const session = await harness.start();
 
     assert.deepEqual(harness.events, [
       { type: "ready", protocolVersion: 1, maxSessionSeconds: 2, dailySecondsRemaining: 2 },
     ]);
     assert.equal(harness.provider.requests.length, 1);
-    assert.deepEqual(harness.provider.requests[0]?.terms, ["Sesori"]);
-    assert.equal(harness.glossary.calls, 1);
     assert.equal(session.readyLimitReason, RealtimeFinishedReason.QuotaLimit);
   });
 
-  it("skips glossary lookup when no project is provided and rejects exhausted quota before provider connect", async () => {
-    const noProject = createHarness({ usedSeconds: 0 });
-
-    await noProject.start({ projectKey: null });
-
-    assert.equal(noProject.glossary.calls, 0);
-    assert.deepEqual(noProject.provider.requests[0]?.terms, []);
-
+  it("rejects exhausted quota before provider connect", async () => {
     const exhausted = createHarness({ usedSeconds: 10 });
 
-    await assert.rejects(exhausted.start({ projectKey: PROJECT_KEY }), {
+    await assert.rejects(exhausted.start(), {
       code: RealtimeProtocolErrorCode.QuotaExhausted,
     });
     assert.equal(exhausted.provider.sessions.length, 0);
@@ -516,7 +504,6 @@ describe("RealtimeTranscriptionService", () => {
         !error.message.includes("401") &&
         !error.message.includes("secret"),
     );
-    assert.equal(harness.glossary.calls, 0);
     assert.equal(harness.provider.sessions.length, 0);
   });
 
@@ -550,25 +537,6 @@ describe("RealtimeTranscriptionService", () => {
     await dispose;
     assert.equal(harness.service.activeSessionCount, 0);
     assert.equal(harness.provider.requests.length, 0);
-  });
-
-  it("shutdown during glossary read waits and does not connect afterward", async () => {
-    const glossaryGate = deferred<readonly string[]>();
-    const harness = createHarness({ termsGate: glossaryGate });
-
-    const start = harness.start({ projectKey: PROJECT_KEY });
-    await nextTurn();
-    const dispose = harness.service.dispose();
-    await nextTurn();
-
-    assert.equal(harness.service.activeSessionCount, 1);
-    assert.equal(harness.provider.requests.length, 0);
-    glossaryGate.resolve(["Sesori"]);
-
-    await assert.rejects(start, { code: RealtimeProtocolErrorCode.ServiceRestarting });
-    await dispose;
-    assert.equal(harness.provider.requests.length, 0);
-    assert.equal(harness.service.activeSessionCount, 0);
   });
 
   it("shutdown during provider connect aborts and keeps Mongo close waiting", async () => {
@@ -605,7 +573,6 @@ describe("RealtimeTranscriptionService", () => {
       service: harness.service,
       request: {
         userId: USER_ID,
-        projectKey: null,
         audio: {
           encoding: RealtimeAudioEncoding.PcmS16Le,
           sampleRate: RealtimeSampleRate.Rate16000,
@@ -927,14 +894,12 @@ describe("RealtimeTranscriptionService", () => {
 function createHarness(
   options: {
     usedSeconds?: number;
-    terms?: readonly string[];
     policy?: typeof POLICY;
     incrementError?: Error;
     incrementDelayMs?: number;
     connectError?: Error;
     finishDelayMs?: number;
     usedSecondsGate?: TestDeferred<number>;
-    termsGate?: TestDeferred<readonly string[]>;
     connectGate?: TestDeferred<RealtimeTranscriptionSession>;
     now?: () => number;
     scheduleTimeout?: RealtimeTimeoutScheduler;
@@ -943,7 +908,6 @@ function createHarness(
   } = {},
 ) {
   const provider = new FakeRealtimeClient(options.connectError, options.finishDelayMs ?? 0, options.connectGate);
-  const glossary = new FakeGlossaryService(options.terms ?? [], options.termsGate);
   const usage = new FakeDailyUsageRepository(
     options.usedSeconds ?? 0,
     options.incrementError ?? null,
@@ -953,7 +917,6 @@ function createHarness(
   const events: ServiceEvent[] = [];
   const service = new RealtimeTranscriptionService({
     realtimeClient: provider,
-    glossaryService: glossary as unknown as GlossaryService,
     dailyUsageRepo: usage as unknown as DailyUsageRepository,
     policy: options.policy ?? POLICY,
     now: options.now,
@@ -961,14 +924,12 @@ function createHarness(
   });
   return {
     provider,
-    glossary,
     usage,
     events,
     service,
     start: (startOptions: StartOptions = {}) =>
       service.start({
         userId: startOptions.userId ?? USER_ID,
-        projectKey: startOptions.projectKey ?? null,
         audio: {
           encoding: RealtimeAudioEncoding.PcmS16Le,
           sampleRate: startOptions.sampleRate ?? RealtimeSampleRate.Rate16000,
@@ -994,7 +955,6 @@ function createHarness(
 function startRequest(onEvent: () => void): RealtimeStartRequest {
   return {
     userId: USER_ID,
-    projectKey: null,
     audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: RealtimeSampleRate.Rate16000, channels: 1 },
     callbacks: { onReady: onEvent, onTranscript: onEvent, onComplete: onEvent, onError: onEvent },
     signal: new AbortController().signal,
@@ -1007,7 +967,6 @@ function raise(message: string): never {
 
 type StartOptions = {
   readonly userId?: string;
-  readonly projectKey?: ProjectKey | null;
   readonly sampleRate?: RealtimeSampleRate;
   readonly signal?: AbortSignal;
 };
@@ -1026,25 +985,6 @@ type ServiceEvent =
       readonly code: RealtimeProtocolErrorCode;
       readonly retryable: boolean;
     };
-
-class FakeGlossaryService {
-  calls = 0;
-  readonly #terms: readonly string[];
-  readonly #termsGate: TestDeferred<readonly string[]> | undefined;
-
-  constructor(terms: readonly string[], termsGate: TestDeferred<readonly string[]> | undefined) {
-    this.#terms = terms;
-    this.#termsGate = termsGate;
-  }
-
-  async getContextWords(): Promise<readonly string[]> {
-    this.calls += 1;
-    if (this.#termsGate !== undefined) {
-      return this.#termsGate.promise;
-    }
-    return [...this.#terms];
-  }
-}
 
 class FakeDailyUsageRepository {
   readonly increments: { readonly seconds: number }[] = [];

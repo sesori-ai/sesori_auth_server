@@ -12,8 +12,6 @@ import {
   TranscriptionUnavailableError,
   TranscriptionUnusableAudioError,
 } from "../lib/errors.js";
-import { GlossaryService } from "./glossary-service.js";
-import type { ProjectKey } from "../models/voice.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
   TranscriptionFailure,
@@ -38,29 +36,26 @@ export class TranscriptionCancelledError extends Error {
 
 export class VoiceService {
   readonly #transcriptionClient: AsyncTranscriptionClient;
-  readonly #glossaryService: GlossaryService;
   readonly #dailyUsageRepo: DailyUsageRepository;
   readonly #dailyLimitSeconds: number;
   readonly #publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy;
 
   constructor(deps: {
     transcriptionClient: AsyncTranscriptionClient;
-    glossaryService: GlossaryService;
     dailyUsageRepo: DailyUsageRepository;
     dailyLimitSeconds: number;
     publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy;
   }) {
     this.#transcriptionClient = deps.transcriptionClient;
-    this.#glossaryService = deps.glossaryService;
     this.#dailyUsageRepo = deps.dailyUsageRepo;
     this.#dailyLimitSeconds = deps.dailyLimitSeconds;
     this.#publicErrorPolicy = deps.publicErrorPolicy;
   }
 
   /**
-   * Runs one async transcription: prechecks the daily quota, resolves the
-   * project glossary, delegates to the configured provider, and maps the closed
-   * provider failure enum onto the public API contract.
+   * Runs one async transcription: prechecks the daily quota, delegates to the
+   * configured provider, and maps the closed provider failure enum onto the
+   * public API contract.
    *
    * Billable usage is recorded best-effort after a successful transcript: an
    * infrastructure failure there degrades the returned remaining-seconds figure
@@ -72,7 +67,6 @@ export class VoiceService {
    */
   async transcribe(args: {
     userId: string;
-    projectKey: ProjectKey | null;
     fileBuffer: Buffer;
     filename: string;
     mimetype: string;
@@ -88,11 +82,6 @@ export class VoiceService {
       });
     }
 
-    const terms = await this.#glossaryService.getContextWords({
-      userId: args.userId,
-      projectKey: args.projectKey,
-    });
-
     let text: string;
     let durationSeconds: number;
     try {
@@ -100,7 +89,6 @@ export class VoiceService {
         audio: args.fileBuffer,
         filename: args.filename,
         mimeType: args.mimetype,
-        terms,
         signal: args.signal,
       }));
     } catch (error) {

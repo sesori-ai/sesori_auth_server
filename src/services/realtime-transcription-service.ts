@@ -1,6 +1,5 @@
 import type { RealtimeTranscriptionClient } from "../clients/realtime-transcription-client.js";
 import type { DailyUsageRepository } from "../repositories/daily-usage-repo.js";
-import type { GlossaryService } from "./glossary-service.js";
 import { RealtimeSessionController } from "./realtime-session-controller.js";
 import type {
   RealtimeStartRequest,
@@ -16,7 +15,6 @@ export type { RealtimeStartRequest, RealtimeTranscriptionPolicy, RealtimeTranscr
 
 export class RealtimeTranscriptionService {
   readonly #realtimeClient: RealtimeTranscriptionClient;
-  readonly #glossaryService: GlossaryService;
   readonly #dailyUsageRepo: DailyUsageRepository;
   readonly #policy: RealtimeTranscriptionPolicy;
   readonly #active = new Set<RealtimeTranscriptionSession>();
@@ -32,7 +30,6 @@ export class RealtimeTranscriptionService {
 
   constructor(deps: {
     readonly realtimeClient: RealtimeTranscriptionClient;
-    readonly glossaryService: GlossaryService;
     readonly dailyUsageRepo: DailyUsageRepository;
     readonly policy: RealtimeTranscriptionPolicy;
     /** Session clock seam. Production uses the default wall clock; tests drive pacing deterministically. */
@@ -41,7 +38,6 @@ export class RealtimeTranscriptionService {
     readonly scheduleTimeout?: RealtimeTimeoutScheduler;
   }) {
     this.#realtimeClient = deps.realtimeClient;
-    this.#glossaryService = deps.glossaryService;
     this.#dailyUsageRepo = deps.dailyUsageRepo;
     this.#policy = deps.policy;
     this.#now = deps.now ?? (() => Date.now());
@@ -113,13 +109,7 @@ export class RealtimeTranscriptionService {
         remainingAtAdmission: remainingBudget,
       });
 
-      const terms =
-        request.projectKey === null
-          ? []
-          : await this.#glossaryService.getContextWords({ userId: request.userId, projectKey: request.projectKey });
-      this.#throwIfDisposed();
-      throwIfAborted(request.signal);
-      await controller.connect(this.#realtimeClient, terms);
+      await controller.connect(this.#realtimeClient);
       this.#throwIfDisposed();
       throwIfAborted(request.signal);
       this.#starting.delete(controller);

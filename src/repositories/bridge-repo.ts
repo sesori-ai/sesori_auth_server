@@ -61,22 +61,6 @@ export class BridgeRepository {
     });
   }
 
-  async findRevokedIdsForUser(args: { userId: string; bridgeIds: string[] }): Promise<string[]> {
-    if (!ObjectId.isValid(args.userId) || args.bridgeIds.length === 0) {
-      return [];
-    }
-
-    const bridges = await this.#collection
-      .find({
-        userId: new ObjectId(args.userId),
-        bridgeId: { $in: args.bridgeIds },
-        revokedAt: { $ne: null },
-      })
-      .sort({ bridgeId: 1 })
-      .toArray();
-    return bridges.map((bridge) => bridge.bridgeId);
-  }
-
   async findByUserId(userId: string): Promise<Bridge[]> {
     if (!ObjectId.isValid(userId)) {
       return [];

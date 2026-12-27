@@ -20,7 +20,6 @@ import {
   productAnalyticsPreferenceSchema,
   productAnalyticsUserKeySchema,
 } from "../types/product-analytics.js";
-import { normalizedGlossaryWordSchema, projectGlossaryScopeSchema } from "./voice.js";
 import {
   OptionalEmailReminderKind,
   OptionalEmailSendBlockReason,
@@ -90,19 +89,6 @@ export const passwordAccountInputSchema = passwordAccountSchema.omit({
 });
 
 export type PasswordAccountInput = z.infer<typeof passwordAccountInputSchema>;
-
-export const glossaryEntrySchema = z
-  .object({
-    _id: z.instanceof(ObjectId),
-    userId: z.instanceof(ObjectId),
-    scope: projectGlossaryScopeSchema,
-    words: z.array(normalizedGlossaryWordSchema),
-    createdAt: z.date(),
-    updatedAt: z.date(),
-  })
-  .strict();
-
-export type GlossaryEntry = z.infer<typeof glossaryEntrySchema>;
 
 export const dailyUsageSchema = z.object({
   _id: z.instanceof(ObjectId),

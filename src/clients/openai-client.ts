@@ -3,7 +3,6 @@ import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/ch
 import { parseBuffer } from "music-metadata";
 import type { AsyncTranscriptionClient } from "./async-transcription-client.js";
 import {
-  renderTranscriptionPrompt,
   TranscriptionFailure,
   TranscriptionFailureReason,
   type TranscriptionRequest,
@@ -34,7 +33,6 @@ export class OpenAIClient implements AsyncTranscriptionClient {
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
     try {
       const file = await toFile(request.audio, request.filename, { type: request.mimeType });
-      const prompt = renderTranscriptionPrompt(request.terms);
 
       const [response, durationSeconds] = await Promise.all([
         this.#client.audio.transcriptions.create(
@@ -43,7 +41,6 @@ export class OpenAIClient implements AsyncTranscriptionClient {
             model: this.#model,
             language: "en",
             response_format: "json",
-            ...(prompt ? { prompt } : {}),
           },
           { signal: request.signal },
         ),

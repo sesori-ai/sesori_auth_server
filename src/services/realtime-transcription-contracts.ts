@@ -1,4 +1,3 @@
-import type { ProjectKey } from "../models/voice.js";
 import type { RealtimeAudioFormat, RealtimeFinishedReason } from "../types/transcription.js";
 import type { RealtimeSessionCallbacks } from "./realtime-transcription-events.js";
 
@@ -27,7 +26,6 @@ export type RealtimeTranscriptionPolicy = {
 
 export type RealtimeStartRequest = {
   readonly userId: string;
-  readonly projectKey: ProjectKey | null;
   readonly audio: RealtimeAudioFormat;
   readonly callbacks: RealtimeSessionCallbacks;
   readonly signal: AbortSignal;

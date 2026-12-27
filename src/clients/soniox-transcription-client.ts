@@ -10,7 +10,7 @@ import {
 } from "../api/soniox-transcription-api.js";
 import { safeErrorType } from "../lib/errors.js";
 import {
-  toSonioxContext,
+  createSonioxContext,
   TranscriptionFailure,
   TranscriptionFailureReason,
   type SonioxContext,
@@ -82,7 +82,7 @@ export class SonioxTranscriptionClient implements AsyncTranscriptionClient {
             model: this.#model,
             file_id: fileId,
             language_hints: ["en"],
-            context: toSonioxContext(request.terms),
+            context: createSonioxContext(),
           },
           signal,
         ),

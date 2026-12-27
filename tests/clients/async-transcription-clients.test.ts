@@ -66,12 +66,11 @@ function createClient(sdk: SonioxAsyncSdk): SonioxTranscriptionClient {
   });
 }
 
-function request(overrides: Partial<{ terms: string[]; signal: AbortSignal }> = {}) {
+function request(overrides: Partial<{ signal: AbortSignal }> = {}) {
   return {
     audio: Buffer.from("fake-audio"),
     filename: "voice.m4a",
     mimeType: "audio/m4a",
-    terms: overrides.terms ?? [],
     ...(overrides.signal ? { signal: overrides.signal } : {}),
   };
 }
@@ -137,7 +136,7 @@ describe("SonioxTranscriptionClient", () => {
     assert.deepEqual(cleanup, ["stt.delete", "files.delete"]);
   });
 
-  it("always sends the topic and adds glossary terms only when they exist", async () => {
+  it("always sends the topic as context", async () => {
     let captured: unknown;
     const sdk = createFakeSdk().sdk;
     sdk.stt.create = async (options) => {
@@ -146,10 +145,7 @@ describe("SonioxTranscriptionClient", () => {
     };
     const general = [{ key: "topic", value: "Dictating instructions to an AI assistant" }];
 
-    await createClient(sdk).transcribe(request({ terms: ["Sesori", "HKDF"] }));
-    assert.deepEqual((captured as { context?: unknown }).context, { general, terms: ["Sesori", "HKDF"] });
-
-    await createClient(sdk).transcribe(request({ terms: [] }));
+    await createClient(sdk).transcribe(request());
     assert.deepEqual((captured as { context?: unknown }).context, { general });
   });
 

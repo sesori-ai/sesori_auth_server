@@ -10,23 +10,8 @@ import {
   UnauthenticatedError,
 } from "../lib/errors.js";
 import { createRequestCloseSignal, isClientConnectionOpen } from "../lib/request-close-signal.js";
-import type {
-  TranscribeReply,
-  GlossaryListQuery,
-  GlossaryListReply,
-  GlossaryAddBody,
-  GlossaryAddReply,
-  GlossaryRemoveBody,
-  GlossaryRemoveReply,
-} from "../models/api.js";
-import {
-  glossaryAddBodySchema,
-  glossaryListQuerySchema,
-  glossaryRemoveBodySchema,
-  transcribeMultipartSchema,
-  type ProjectKey,
-} from "../models/voice.js";
-import type { GlossaryService } from "../services/glossary-service.js";
+import type { GlossaryAddReply, GlossaryListReply, GlossaryRemoveReply, TranscribeReply } from "../models/api.js";
+import { transcribeMultipartSchema } from "../models/voice.js";
 import { TranscriptionCancelledError, type VoiceService } from "../services/voice-service.js";
 
 const AUDIO_MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -58,7 +43,6 @@ const TRANSCRIBE_RATE_LIMIT = {
 
 export type VoiceRouteOptions = {
   voiceService: VoiceService;
-  glossaryService: GlossaryService;
   requireAuth: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 };
 
@@ -78,11 +62,12 @@ function isFileTooLargeError(error: unknown): boolean {
 
 /**
  * Reads the transcription multipart body: exactly one `audio` file plus at most
- * one optional `projectKey` text field, accepted in any part order.
+ * one optional, ignored `projectKey` text field, accepted in any part order.
  */
 async function readTranscribeRequest(request: FastifyRequest): Promise<{
-  audio: { buffer: Buffer; filename: string; mimetype: string };
-  projectKey: ProjectKey | null;
+  buffer: Buffer;
+  filename: string;
+  mimetype: string;
 }> {
   let audio: { buffer: Buffer; filename: string; mimetype: string } | null = null;
   // Null-prototype map: a `__proto__` part must land as an own key so the strict
@@ -144,12 +129,11 @@ async function readTranscribeRequest(request: FastifyRequest): Promise<{
     throw new BadRequestError({ debugMessage: "Invalid multipart fields", nestedError: parsedFields.error.issues });
   }
 
-  // COMPATIBILITY 2026-08-06 (v0.1.0): Apps at or before 1.6.1 omit projectKey. Omission means no glossary context — never a global glossary. Remove with the optional schema member once every supported app sends project context.
-  return { audio, projectKey: parsedFields.data.projectKey ?? null };
+  return audio;
 }
 
 export const voiceRoutes: FastifyPluginAsync<VoiceRouteOptions> = async (fastify, opts) => {
-  const { voiceService, glossaryService, requireAuth } = opts;
+  const { voiceService, requireAuth } = opts;
 
   await fastify.register(multipart, {
     limits: {
@@ -167,11 +151,10 @@ export const voiceRoutes: FastifyPluginAsync<VoiceRouteOptions> = async (fastify
     { preHandler: requireAuth, config: { rateLimit: TRANSCRIBE_RATE_LIMIT } },
     async (request, reply) => {
       try {
-        const { audio, projectKey } = await readTranscribeRequest(request);
+        const audio = await readTranscribeRequest(request);
         const userId = getUserId(request);
         const { text, dailySecondsRemaining } = await voiceService.transcribe({
           userId,
-          projectKey,
           fileBuffer: audio.buffer,
           filename: audio.filename,
           mimetype: audio.mimetype,
@@ -227,56 +210,14 @@ export const voiceRoutes: FastifyPluginAsync<VoiceRouteOptions> = async (fastify
     },
   );
 
-  fastify.get<{ Querystring: GlossaryListQuery; Reply: GlossaryListReply }>(
-    "/voice/glossary",
-    { preHandler: requireAuth },
-    async (request) => {
-      const queryResult = glossaryListQuerySchema.safeParse(request.query);
-      if (!queryResult.success) {
-        throw new BadRequestError({ debugMessage: "Invalid query", nestedError: queryResult.error.issues });
-      }
-
-      const userId = getUserId(request);
-      const words = await glossaryService.listWords({ userId, projectKey: queryResult.data.projectKey });
-      return { words };
-    },
-  );
-
-  fastify.post<{ Body: GlossaryAddBody; Reply: GlossaryAddReply }>(
-    "/voice/glossary",
-    { preHandler: requireAuth },
-    async (request) => {
-      const bodyResult = glossaryAddBodySchema.safeParse(request.body);
-      if (!bodyResult.success) {
-        throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
-      }
-
-      const userId = getUserId(request);
-      const added = await glossaryService.addWords({
-        userId,
-        scope: bodyResult.data.scope,
-        words: bodyResult.data.words,
-      });
-      return { added };
-    },
-  );
-
-  fastify.delete<{ Body: GlossaryRemoveBody; Reply: GlossaryRemoveReply }>(
-    "/voice/glossary",
-    { preHandler: requireAuth },
-    async (request) => {
-      const bodyResult = glossaryRemoveBodySchema.safeParse(request.body);
-      if (!bodyResult.success) {
-        throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
-      }
-
-      const userId = getUserId(request);
-      const removed = await glossaryService.removeWords({
-        userId,
-        scope: bodyResult.data.scope,
-        words: bodyResult.data.words,
-      });
-      return { removed };
-    },
-  );
+  // COMPATIBILITY 2026-12-27 (v1.16.0): Bridges up to 1.16 still publish and reconcile project glossaries. The feature is gone, so these routes answer empty and store nothing. Remove them with their reply types once no supported bridge calls them.
+  fastify.get<{ Reply: GlossaryListReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
+    words: [],
+  }));
+  fastify.post<{ Reply: GlossaryAddReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
+    added: [],
+  }));
+  fastify.delete<{ Reply: GlossaryRemoveReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
+    removed: 0,
+  }));
 };

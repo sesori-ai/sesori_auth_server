@@ -94,12 +94,11 @@ export class RealtimeSessionController implements RealtimeTranscriptionSession {
     this.#abortController.abort();
   }
 
-  async connect(client: RealtimeTranscriptionClient, terms: readonly string[]): Promise<void> {
+  async connect(client: RealtimeTranscriptionClient): Promise<void> {
     this.#throwIfClosed();
     try {
       this.#provider = await client.connect({
         audio: this.#request.audio,
-        terms,
         maxAudioDurationMs: this.#providerLimitSeconds * 1_000,
         signal: this.#providerSignal,
         onEvent: (event) => this.#handleProviderEvent(event),

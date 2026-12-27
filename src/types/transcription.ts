@@ -156,42 +156,23 @@ export const SONIOX_REALTIME_WS_URL_BY_REGION = {
 
 export type SonioxContext = {
   readonly general: { key: string; value: string }[];
-  readonly terms?: string[];
 };
 
 /**
- * Soniox's docs say to lead with what the audio is about, then list specific
- * words. The topic is fixed text, never project data, and stays general because
- * not every project is software.
+ * Soniox's docs say to lead with what the audio is about. The topic is fixed
+ * text, never project data, and stays general because not every project is
+ * software.
  */
-export function toSonioxContext(terms: readonly string[]): SonioxContext {
+export function createSonioxContext(): SonioxContext {
   return {
     general: [{ key: "topic", value: "Dictating instructions to an AI assistant" }],
-    ...(terms.length > 0 ? { terms: [...terms] } : {}),
   };
-}
-
-/**
- * The single glossary-prompt format. Shared so the budget reserved by
- * `GlossaryService` and the string rendered by a provider adapter cannot drift.
- */
-export const TRANSCRIPTION_PROMPT_PREFIX = "The following terms may appear in the audio: ";
-export const TRANSCRIPTION_PROMPT_SUFFIX = ".";
-
-export function renderTranscriptionPrompt(terms: string[]): string | null {
-  if (terms.length === 0) {
-    return null;
-  }
-
-  return `${TRANSCRIPTION_PROMPT_PREFIX}${terms.join(", ")}${TRANSCRIPTION_PROMPT_SUFFIX}`;
 }
 
 export type TranscriptionRequest = {
   audio: Buffer;
   filename: string;
   mimeType: string;
-  /** Glossary context for this project, already trimmed and bounded. */
-  terms: string[];
   signal?: AbortSignal;
 };
 

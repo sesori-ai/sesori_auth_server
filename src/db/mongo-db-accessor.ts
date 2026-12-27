@@ -31,18 +31,6 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
         { spec: { email: 1 }, options: { unique: true } },
         { spec: { userId: 1 }, options: { unique: true } },
       ],
-      [AuthDbCollection.GlossaryEntries]: [
-        {
-          spec: {
-            userId: 1,
-            "scope.projectKey": 1,
-            "scope.type": 1,
-            "scope.bridgeId": 1,
-          },
-          options: { unique: true },
-        },
-        { spec: { userId: 1, "scope.type": 1, "scope.bridgeId": 1 } },
-      ],
       [AuthDbCollection.DailyUsage]: [{ spec: { userId: 1, date: 1 }, options: { unique: true } }],
       [AuthDbCollection.DeviceTokens]: [
         { spec: { token: 1 }, options: { unique: true } },
@@ -133,51 +121,6 @@ export function indexMatchesDesired(existing: Record<string, unknown>, desired: 
   return true;
 }
 
-function exactGlossaryIndexMatches(existing: Record<string, unknown>, desired: IndexDefinition): boolean {
-  const standardKeys = new Set(["v", "key", "name", "ns", "unique", "collation"]);
-  const collation = existing.collation as { locale?: unknown } | undefined;
-  return (
-    indexMatchesDesired(existing, desired) &&
-    existing.v === 2 &&
-    (collation === undefined || collation.locale === "simple") &&
-    Object.keys(existing).every((key) => standardKeys.has(key))
-  );
-}
-
-async function normalizeEmptyGlossaryIndexes(args: {
-  collection: Collection;
-  desiredIndexes: IndexDefinition[];
-}): Promise<void> {
-  const collectionCollation = (await args.collection.options()).collation;
-  if (collectionCollation && collectionCollation.locale !== "simple") {
-    throw new Error("Glossary schema reset refused: the collection has non-simple default collation");
-  }
-
-  const existingIndexes = await args.collection.indexes();
-  const unexpectedIndexes = existingIndexes.filter(
-    (index) =>
-      index.name !== "_id_" && !args.desiredIndexes.some((desired) => exactGlossaryIndexMatches(index, desired)),
-  );
-  const allDesiredIndexesExist = args.desiredIndexes.every((desired) =>
-    existingIndexes.some((index) => exactGlossaryIndexMatches(index, desired)),
-  );
-  if (allDesiredIndexesExist && unexpectedIndexes.length === 0) {
-    return;
-  }
-
-  const existingDocument = await args.collection.findOne({}, { projection: { _id: 1 } });
-  if (existingDocument) {
-    throw new Error("Glossary schema reset refused: purge the collection before changing its schema");
-  }
-
-  for (const index of unexpectedIndexes) {
-    if (!index.name) {
-      throw new Error("Glossary schema reset refused: an unexpected index has no name");
-    }
-    await args.collection.dropIndex(index.name);
-  }
-}
-
 export class MongoDbAccessor {
   readonly #connector: MongoDbConnector;
 
@@ -206,9 +149,6 @@ export class MongoDbAccessor {
         }
 
         const collection = db.collection(collectionName);
-        if (dbName === MongoDbDatabase.Auth && collectionName === AuthDbCollection.GlossaryEntries) {
-          await normalizeEmptyGlossaryIndexes({ collection, desiredIndexes: indexes });
-        }
         const existingIndexes = await collection.indexes();
 
         for (const desired of indexes) {

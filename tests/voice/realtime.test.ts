@@ -12,7 +12,6 @@ import type { DailyUsageRepository } from "../../src/repositories/daily-usage-re
 import { startRealtimeSocket } from "../../src/routes/voice-realtime-socket.js";
 import type { RealtimeRoutePolicy } from "../../src/routes/voice-realtime-support.js";
 import { createShutdownHandler } from "../../src/shutdown.js";
-import type { GlossaryService } from "../../src/services/glossary-service.js";
 import { RealtimeAdmissionError } from "../../src/services/realtime-transcription-errors.js";
 import {
   RealtimeTranscriptionService,
@@ -232,12 +231,6 @@ class ShutdownProviderClient implements RealtimeTranscriptionClient {
     const session = new ShutdownProviderSession();
     this.sessions.push(session);
     return session;
-  }
-}
-
-class EmptyGlossaryService {
-  async getContextWords(): Promise<readonly string[]> {
-    return [];
   }
 }
 
@@ -1384,7 +1377,6 @@ describe("voice realtime route", () => {
       const provider = new ShutdownProviderClient();
       const realtimeService = new RealtimeTranscriptionService({
         realtimeClient: provider,
-        glossaryService: new EmptyGlossaryService() as unknown as GlossaryService,
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
       });
@@ -1434,7 +1426,6 @@ describe("voice realtime route", () => {
     it("delivers service_restarting to a socket awaiting its first frame during shutdown", async () => {
       const realtimeService = new RealtimeTranscriptionService({
         realtimeClient: new ShutdownProviderClient(),
-        glossaryService: new EmptyGlossaryService() as unknown as GlossaryService,
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
       });
