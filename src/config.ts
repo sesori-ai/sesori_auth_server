@@ -155,8 +155,8 @@ const baseConfigSchema = z.object({
     .regex(/@/, "TRANSACTIONAL_EMAIL_FROM must be an address, optionally as 'Name <address>'"),
   OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required"),
   OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
-  OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-5-nano"),
-  OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-5-nano"),
+  OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-6-luna"),
+  OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-6-luna"),
   // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11): a comma list of account emails, matched
   // case-insensitively, and `github:<numeric id>` entries for GitHub accounts without a public email. Any other entry
   // fails config load, blank ones included. Required so a deploy states it explicitly; exactly "" means nobody.

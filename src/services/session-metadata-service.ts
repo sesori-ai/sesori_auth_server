@@ -1,3 +1,4 @@
+import { zodResponseFormat } from "openai/helpers/zod";
 import { OpenAIClient } from "../clients/openai-client.js";
 import { InternalServerError, QuotaExceededError } from "../lib/errors.js";
 import { generateMetadataReplySchema } from "../models/api.js";
@@ -63,7 +64,7 @@ export class SessionMetadataService {
         system: SYSTEM_PROMPT,
         userMessage: args.firstMessage,
         model: this.#model,
-        responseFormat: { type: "json_object" },
+        responseFormat: zodResponseFormat(generateMetadataReplySchema, "session_metadata"),
         userId: args.userId,
       });
     } catch (error) {
