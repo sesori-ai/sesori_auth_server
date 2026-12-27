@@ -264,11 +264,11 @@ function testRoutePolicy(overrides: Partial<RealtimeRoutePolicy> = {}): Realtime
   };
 }
 
-function validStartFrame(): string {
+function validStartFrame(projectKey: string | null = null): string {
   return JSON.stringify({
     type: "start",
     protocolVersion: 1,
-    projectKey: null,
+    projectKey,
     audio: { encoding: "pcm_s16le", sampleRate: 16000, channels: 1 },
   });
 }
@@ -407,6 +407,22 @@ describe("voice realtime route", () => {
       socket.send(Buffer.from([0, 0]));
       await nextTurn();
       assert.equal(realtimeService.sessions.at(-1)?.audioFrames.length, 1);
+      socket.terminate();
+    });
+
+    it("accepts and ignores the project key a 1.16 app sends in its start frame", async () => {
+      const user = await ctx.createUser();
+      const socket = await ctx.app.injectWS("/voice/realtime", {
+        headers: { authorization: `Bearer ${user.accessToken}` },
+      });
+      const ready = nextMessage(socket);
+
+      socket.send(validStartFrame(`prj_v1_${"A".repeat(43)}`));
+
+      assert.equal(((await ready) as { type: string }).type, "ready");
+      const start = realtimeService.starts.at(-1);
+      assert.equal(start?.userId, user.userId);
+      assert.equal("projectKey" in start, false);
       socket.terminate();
     });
 

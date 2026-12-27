@@ -285,7 +285,7 @@ describe("POST /voice/transcribe", () => {
     assert.equal(typeof limited.headers["retry-after"], "string");
   });
 
-  it("ignores the projectKey that released apps still send, before or after the audio part", async () => {
+  it("transcribes the same with a 1.16 projectKey, before or after the audio part, and without one", async () => {
     const user = await ctx.createUser();
     let captured: object | undefined;
     mock.method(OpenAIClient.prototype, "transcribe", async (request: object) => {
@@ -293,13 +293,19 @@ describe("POST /voice/transcribe", () => {
       return { text: "Hello world.", durationSeconds: 3 };
     });
 
-    for (const fieldsFirst of [true, false]) {
+    const projectKeyField = [{ name: "projectKey", value: PROJECT_KEY }];
+    for (const { fields, fieldsFirst } of [
+      { fields: projectKeyField, fieldsFirst: true },
+      { fields: projectKeyField, fieldsFirst: false },
+      { fields: [], fieldsFirst: false },
+    ]) {
+      captured = undefined;
       const { body, contentType } = buildMultipartPayload({
         fieldName: "audio",
         filename: "test.m4a",
         content: Buffer.from("fake-audio-data-for-testing"),
         contentType: "audio/m4a",
-        fields: [{ name: "projectKey", value: PROJECT_KEY }],
+        fields,
         fieldsFirst,
       });
 

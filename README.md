@@ -272,7 +272,7 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys, stored glossary words and issue reports. Delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
+Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys, stored glossary words and issue reports. A glossary-erasure request deletes only the stored glossary words (the `glossaryEntries` line below). For an account deletion, delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
 
 ```js
 db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
@@ -734,8 +734,8 @@ empty and store nothing. Apps up to 1.16 still send a `projectKey` with
 
 Words stored before the removal are still in the `glossaryEntries` collection.
 The server neither reads nor writes it, and revoking a bridge no longer deletes
-from it. Until the collection is dropped, an account-deletion request must
-delete that account's documents; see [Feedback](#feedback).
+from it. Until the collection is dropped, an account-deletion or
+glossary-erasure request must delete that account's documents; see [Feedback](#feedback).
 
 ## Async transcription providers
 

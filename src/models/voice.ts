@@ -10,7 +10,7 @@ import {
   RealtimeServerEventType,
 } from "../types/transcription.js";
 
-// COMPATIBILITY 2026-12-27 (v1.16.0): Apps up to 1.16 send the key of their project; it is validated and ignored. Remove from the multipart form once no supported app sends it, and from the realtime start message once no supported app sends the field there, which later apps still do as null.
+// COMPATIBILITY 2026-12-27 (v1.16.0): Apps up to 1.16 send the key of their project; it is validated and ignored. Later apps leave it out of the multipart form, so never require it there. Remove from the multipart form once no supported app sends it, and from the realtime start message once no supported app sends the field there, which later apps still do as null.
 const projectKeySchema = z.string().regex(/^prj_v1_[A-Za-z0-9_-]{43}$/);
 
 export const transcribeMultipartSchema = z
