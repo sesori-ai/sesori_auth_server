@@ -58,6 +58,28 @@ describe("Retired glossary routes", () => {
     });
   }
 
+  it("returns 400 for malformed requests", async () => {
+    const user = await ctx.createUser();
+    const scope = { type: "repository", projectKey };
+    const malformed = [
+      { method: "GET", url: "/voice/glossary?projectKey=nope", payload: undefined },
+      ...(["POST", "DELETE"] as const).flatMap((method) =>
+        [
+          { words: ["Sesori"] },
+          { scope: { ...scope, bridgeId: "br_bridge0001" }, words: ["Sesori"] },
+          { scope: { type: "bridge_local", projectKey }, words: ["Sesori"] },
+          { scope, words: ["  "] },
+          { scope, words: [] },
+        ].map((payload) => ({ method, url: "/voice/glossary", payload })),
+      ),
+    ] as const;
+
+    for (const request of malformed) {
+      const res = await ctx.app.inject({ ...request, headers: { authorization: `Bearer ${user.accessToken}` } });
+      assert.equal(res.statusCode, 400, JSON.stringify(request));
+    }
+  });
+
   it("leaves words stored before the feature was retired untouched", async () => {
     const collection = ctx.dbAccessor.getDb(MongoDbDatabase.Auth).collection("glossaryEntries");
     await collection.insertOne({ words: ["Sesori"] });

@@ -11,7 +11,7 @@ import {
 } from "../lib/errors.js";
 import { createRequestCloseSignal, isClientConnectionOpen } from "../lib/request-close-signal.js";
 import type { GlossaryAddReply, GlossaryListReply, GlossaryRemoveReply, TranscribeReply } from "../models/api.js";
-import { transcribeMultipartSchema } from "../models/voice.js";
+import { glossaryListQuerySchema, glossaryWordsBodySchema, transcribeMultipartSchema } from "../models/voice.js";
 import { TranscriptionCancelledError, type VoiceService } from "../services/voice-service.js";
 
 const AUDIO_MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -210,14 +210,30 @@ export const voiceRoutes: FastifyPluginAsync<VoiceRouteOptions> = async (fastify
     },
   );
 
-  // COMPATIBILITY 2026-12-27 (v1.16.0): Bridges up to 1.16 still publish and reconcile project glossaries. The feature is gone, so these routes answer empty and store nothing. Remove them with their reply types once no supported bridge calls them.
-  fastify.get<{ Reply: GlossaryListReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
-    words: [],
-  }));
-  fastify.post<{ Reply: GlossaryAddReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
-    added: [],
-  }));
-  fastify.delete<{ Reply: GlossaryRemoveReply }>("/voice/glossary", { preHandler: requireAuth }, async () => ({
-    removed: 0,
-  }));
+  // COMPATIBILITY 2026-12-27 (v1.16.0): Bridges up to 1.16 still publish and reconcile project glossaries. The feature is gone, so these routes validate the request, answer empty and store nothing. Remove them with their reply types once no supported bridge calls them.
+  fastify.get<{ Reply: GlossaryListReply }>("/voice/glossary", { preHandler: requireAuth }, async (request) => {
+    const queryResult = glossaryListQuerySchema.safeParse(request.query);
+    if (!queryResult.success) {
+      throw new BadRequestError({ debugMessage: "Invalid query", nestedError: queryResult.error.issues });
+    }
+
+    return { words: [] };
+  });
+
+  fastify.post<{ Reply: GlossaryAddReply }>("/voice/glossary", { preHandler: requireAuth }, async (request) => {
+    requireGlossaryWordsBody(request);
+    return { added: [] };
+  });
+
+  fastify.delete<{ Reply: GlossaryRemoveReply }>("/voice/glossary", { preHandler: requireAuth }, async (request) => {
+    requireGlossaryWordsBody(request);
+    return { removed: 0 };
+  });
 };
+
+function requireGlossaryWordsBody(request: FastifyRequest): void {
+  const bodyResult = glossaryWordsBodySchema.safeParse(request.body);
+  if (!bodyResult.success) {
+    throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
+  }
+}

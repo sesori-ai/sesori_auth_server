@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bridgeIdSchema } from "./bridge.js";
 import {
   RealtimeAudioEncoding,
   RealtimeChannelCount,
@@ -12,6 +13,30 @@ import {
 
 // COMPATIBILITY 2026-12-27 (v1.16.0): Apps up to 1.16 send the key of their project; it is validated and ignored. Later apps leave it out of the multipart form, so never require it there. Remove from the multipart form once no supported app sends it, and from the realtime start message once no supported app sends the field there, which later apps still do as null.
 const projectKeySchema = z.string().regex(/^prj_v1_[A-Za-z0-9_-]{43}$/);
+
+enum ProjectGlossaryScopeType {
+  repository = "repository",
+  bridgeLocal = "bridge_local",
+}
+
+// COMPATIBILITY 2026-12-27 (v1.16.0): Requests bridges up to 1.16 send to the retired glossary routes. Only validated, never stored. Remove together with those routes.
+export const glossaryListQuerySchema = z.object({ projectKey: projectKeySchema }).strict();
+
+export const glossaryWordsBodySchema = z
+  .object({
+    scope: z.discriminatedUnion("type", [
+      z.object({ type: z.literal(ProjectGlossaryScopeType.repository), projectKey: projectKeySchema }).strict(),
+      z
+        .object({
+          type: z.literal(ProjectGlossaryScopeType.bridgeLocal),
+          projectKey: projectKeySchema,
+          bridgeId: bridgeIdSchema,
+        })
+        .strict(),
+    ]),
+    words: z.array(z.string().trim().min(1).max(200)).min(1).max(100),
+  })
+  .strict();
 
 export const transcribeMultipartSchema = z
   .object({
