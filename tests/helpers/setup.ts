@@ -39,6 +39,7 @@ import { LegalDocumentService } from "../../src/services/legal-document-service.
 import { TokenService } from "../../src/services/token-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
 import { ServerFailureRepository } from "../../src/repositories/server-failure-repo.js";
+import { BackgroundTask } from "../../src/models/server-failure.js";
 import { ServerFailureService } from "../../src/services/server-failure-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
 import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
@@ -250,13 +251,15 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const settingsService = overrides?.settingsService ?? new SettingsService({ settingsRepo });
   const feedbackService = new FeedbackService({ feedbackRepo });
   const deviceKeyService = new DeviceKeyService({ deviceKeyRepo: new DeviceKeyRepository(dbAccessor), userRepo });
-  const issueReportService = new IssueReportService({
-    issueReportRepo: new IssueReportRepository(dbAccessor),
-    github: overrides?.issueReportGithub ?? new FakeGithubIssues(),
-  });
   const serverFailureService =
     overrides?.serverFailureService ??
     new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
+  const issueReportService = new IssueReportService({
+    issueReportRepo: new IssueReportRepository(dbAccessor),
+    github: overrides?.issueReportGithub ?? new FakeGithubIssues(),
+    onMirrorFailed: (args) =>
+      serverFailureService.recordBackground({ task: BackgroundTask.IssueReportMirror, ...args }),
+  });
   const notificationService =
     overrides?.notificationService ?? new NotificationService(deviceTokenRepo, null, settingsService);
   const bridgeStateTracker = overrides?.bridgeStateTracker ?? new BridgeStateTracker({ notificationService });
@@ -290,6 +293,8 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
       dailyLimitSeconds: effectiveConfig.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
       publicErrorPolicy:
         overrides?.asyncTranscriptionPublicErrorPolicy ?? AsyncTranscriptionPublicErrorPolicy.DetailedV1,
+      onUsageWriteFailed: (args) =>
+        serverFailureService.recordBackground({ task: BackgroundTask.TranscriptionUsageWrite, ...args }),
     });
   const sessionMetadataService =
     overrides?.sessionMetadataService ?? new SessionMetadataService({ openai, dailyUsageRepo, model: "gpt-4o-mini" });

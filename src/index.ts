@@ -63,6 +63,7 @@ import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
 import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
+import { BackgroundTask } from "./models/server-failure.js";
 import { ServerFailureService } from "./services/server-failure-service.js";
 import { OptionalEmailRecipientRepository } from "./repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
@@ -150,6 +151,7 @@ async function main() {
   const settingsService = new SettingsService({ settingsRepo });
   const feedbackService = new FeedbackService({ feedbackRepo });
   const deviceKeyService = new DeviceKeyService({ deviceKeyRepo, userRepo });
+  const serverFailureService = new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
   const issueReportService = new IssueReportService({
     issueReportRepo,
     github: new GithubIssuesClient({
@@ -158,8 +160,9 @@ async function main() {
       installationId: config.ISSUE_REPORTS_GITHUB_INSTALLATION_ID,
       repo: config.ISSUE_REPORTS_GITHUB_REPO,
     }),
+    onMirrorFailed: (args) =>
+      serverFailureService.recordBackground({ task: BackgroundTask.IssueReportMirror, ...args }),
   });
-  const serverFailureService = new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker });
@@ -237,6 +240,7 @@ async function main() {
       model: config.SONIOX_ASYNC_MODEL,
       timeoutMs: config.SONIOX_ASYNC_TIMEOUT_MS,
       cleanupTimeoutMs: config.SONIOX_CLEANUP_TIMEOUT_MS,
+      onCleanupFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.SonioxCleanup, ...args }),
     });
     transcriptionPublicErrorPolicy = AsyncTranscriptionPublicErrorPolicy.DetailedV1;
     console.log(
@@ -249,6 +253,8 @@ async function main() {
     dailyUsageRepo,
     dailyLimitSeconds: config.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
     publicErrorPolicy: transcriptionPublicErrorPolicy,
+    onUsageWriteFailed: (args) =>
+      serverFailureService.recordBackground({ task: BackgroundTask.TranscriptionUsageWrite, ...args }),
   });
 
   const realtime = config.REALTIME_TRANSCRIPTION_ENABLED
@@ -265,6 +271,8 @@ async function main() {
             connectTimeoutMs: config.REALTIME_CONNECT_TIMEOUT_MS,
           }),
           dailyUsageRepo,
+          onUsageWriteFailed: (args) =>
+            serverFailureService.recordBackground({ task: BackgroundTask.TranscriptionUsageWrite, ...args }),
           policy: {
             dailyLimitSeconds: config.DAILY_TRANSCRIPTION_LIMIT_SECONDS,
             maxSessionSeconds: config.REALTIME_SESSION_MAX_SECONDS,

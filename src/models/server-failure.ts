@@ -20,9 +20,16 @@ export enum ServerFailureErrorType {
   Unknown = "unknown",
 }
 
+/** Work whose failure no answer shows. Each value is stored in `route`, with status 500. */
+export enum BackgroundTask {
+  SonioxCleanup = "background soniox-cleanup",
+  IssueReportMirror = "background issue-report-mirror",
+  TranscriptionUsageWrite = "background transcription-usage-write",
+}
+
 export const serverFailureCountSchema = z.object({
   day: z.iso.date(), // UTC
-  route: z.string(), // method and route template, such as `POST /voice/transcribe`
+  route: z.string(), // `POST /voice/transcribe` (method and route template) or a `BackgroundTask`
   status: z.number().int(),
   errorType: z.enum(ServerFailureErrorType),
   count: z.number().int(),

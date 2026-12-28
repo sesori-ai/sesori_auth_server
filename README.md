@@ -345,7 +345,11 @@ link from the account to its GitHub issues, so delete them last:
 
 Every answer of 500 or above adds one to a counter per UTC day, route template, status and error type in the
 `serverFailures` collection. Nothing else is stored: no account, address, text or message. `errorType` is the name of
-one of our own error classes, otherwise `unknown`. MongoDB deletes a counter 30 days after its day.
+one of our own error classes, otherwise `unknown`. Three failures that no answer shows are counted the same way, with
+status 500 and one of these names as `route`: `background soniox-cleanup` (Soniox kept a file or job we tried to
+delete), `background issue-report-mirror` (a stored report did not reach GitHub, the sweep tries again) and
+`background transcription-usage-write` (a transcription was not added to the daily usage). MongoDB deletes a
+counter 30 days after its day.
 
 ### Notifications
 

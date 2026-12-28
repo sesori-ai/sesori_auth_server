@@ -20,6 +20,7 @@ const DAILY_LIMIT_SECONDS = 3600;
 const DURATION_SECONDS = 10;
 
 function createService(usage: {
+  onUsageWriteFailed?: (args: { error: unknown }) => void;
   getDailyTranscriptionSeconds: () => Promise<number>;
   incrementTranscriptionSeconds: () => Promise<{ previousTotal: number; newTotal: number }>;
 }): VoiceService {
@@ -39,6 +40,7 @@ function createService(usage: {
     dailyUsageRepo,
     dailyLimitSeconds: DAILY_LIMIT_SECONDS,
     publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy.DetailedV1,
+    onUsageWriteFailed: usage.onUsageWriteFailed ?? (() => {}),
   });
 }
 
@@ -98,7 +100,9 @@ describe("VoiceService usage accounting", () => {
       errors.push(args);
     });
 
+    const failures: unknown[] = [];
     const service = createService({
+      onUsageWriteFailed: ({ error }) => failures.push(error),
       getDailyTranscriptionSeconds: async () => 100,
       // The message deliberately embeds the user ID: only `error.name` may be logged.
       incrementTranscriptionSeconds: async () => {
@@ -110,6 +114,7 @@ describe("VoiceService usage accounting", () => {
 
     assert.equal(result.text, "hello");
     assert.equal(result.dailySecondsRemaining, DAILY_LIMIT_SECONDS - 100 - DURATION_SECONDS);
+    assert.equal(failures.length, 1);
 
     const logged = JSON.stringify(errors);
     assert.ok(logged.includes("transcription_usage_write_failed"), "the failure must remain observable");

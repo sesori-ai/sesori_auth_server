@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { indexKeyMatches } from "../../src/db/mongo-db-accessor.js";
 import { BadGatewayError, NotFoundError } from "../../src/lib/errors.js";
 import { type ServerFailure, serverFailureSchema } from "../../src/models/documents.js";
-import { ServerFailureErrorType } from "../../src/models/server-failure.js";
+import { BackgroundTask, ServerFailureErrorType } from "../../src/models/server-failure.js";
 import { todayUtcDateKey } from "../../src/repositories/daily-usage-repo.js";
 import type { ServerFailureRepository } from "../../src/repositories/server-failure-repo.js";
 import type { BridgeService } from "../../src/services/bridge-service.js";
@@ -117,6 +117,20 @@ describe("server failure counts", () => {
     assert.equal(failure?.route, "POST /webhooks/resend");
     assert.equal(failure?.status, 503);
     assert.equal(failure?.errorType, ServerFailureErrorType.Unknown);
+  });
+
+  it("counts a background failure by its task, without anything from the error", async () => {
+    ctx.serverFailureService.recordBackground({
+      task: BackgroundTask.IssueReportMirror,
+      error: new Error("secret detail"),
+    });
+
+    const [failure] = await stored();
+    assert.equal(serverFailureSchema.strict().safeParse(failure).success, true);
+    assert.equal(failure?.route, "background issue-report-mirror");
+    assert.equal(failure?.status, 500);
+    assert.equal(failure?.errorType, ServerFailureErrorType.Unknown);
+    assert.ok(!JSON.stringify(failure).includes("secret"));
   });
 
   it("does not count a 4xx", async () => {

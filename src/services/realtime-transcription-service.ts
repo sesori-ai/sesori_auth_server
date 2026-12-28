@@ -17,6 +17,7 @@ export class RealtimeTranscriptionService {
   readonly #realtimeClient: RealtimeTranscriptionClient;
   readonly #dailyUsageRepo: DailyUsageRepository;
   readonly #policy: RealtimeTranscriptionPolicy;
+  readonly #onUsageWriteFailed: (args: { error: unknown }) => void;
   readonly #active = new Set<RealtimeTranscriptionSession>();
   readonly #starting = new Set<RealtimeTranscriptionSession>();
   readonly #startingControllers = new Set<RealtimeSessionController>();
@@ -32,6 +33,7 @@ export class RealtimeTranscriptionService {
     readonly realtimeClient: RealtimeTranscriptionClient;
     readonly dailyUsageRepo: DailyUsageRepository;
     readonly policy: RealtimeTranscriptionPolicy;
+    readonly onUsageWriteFailed: (args: { error: unknown }) => void;
     /** Session clock seam. Production uses the default wall clock; tests drive pacing deterministically. */
     readonly now?: () => number;
     /** Session deadline seam. Production arms real unref'd timers; tests fire them deterministically. */
@@ -40,6 +42,7 @@ export class RealtimeTranscriptionService {
     this.#realtimeClient = deps.realtimeClient;
     this.#dailyUsageRepo = deps.dailyUsageRepo;
     this.#policy = deps.policy;
+    this.#onUsageWriteFailed = deps.onUsageWriteFailed;
     this.#now = deps.now ?? (() => Date.now());
     this.#scheduleTimeout = deps.scheduleTimeout;
   }
@@ -222,6 +225,7 @@ export class RealtimeTranscriptionService {
       return remainingSeconds(this.#policy.dailyLimitSeconds, result.newTotal);
     } catch (error) {
       console.error("[RealtimeTranscriptionService] usage_write_failed", { errorType: safeErrorType({ error }) });
+      this.#onUsageWriteFailed({ error });
       return Math.max(0, Math.floor(args.remainingAtAdmission - args.seconds));
     }
   }
