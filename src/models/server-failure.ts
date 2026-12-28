@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * The only error types a server failure is stored with: the names of our own `ApiError` classes that can answer 500
  * or above, and `unknown` for every other error. Add a new 5xx `ApiError` class here, or it counts as `unknown`.
@@ -18,14 +20,16 @@ export enum ServerFailureErrorType {
   Unknown = "unknown",
 }
 
-export type ServerFailureCount = {
-  /** UTC day as YYYY-MM-DD. */
-  day: string;
-  /** Method and route template, such as `POST /voice/transcribe`. */
-  route: string;
-  status: number;
-  errorType: ServerFailureErrorType;
-  count: number;
-};
+export const serverFailureCountSchema = z.object({
+  day: z.iso.date(), // UTC
+  route: z.string(), // method and route template, such as `POST /voice/transcribe`
+  status: z.number().int(),
+  errorType: z.enum(ServerFailureErrorType),
+  count: z.number().int(),
+});
 
-export type ServerFailuresReply = { failures: ServerFailureCount[] };
+export type ServerFailureCount = z.infer<typeof serverFailureCountSchema>;
+
+export const serverFailuresReplySchema = z.object({ failures: z.array(serverFailureCountSchema) });
+
+export type ServerFailuresReply = z.infer<typeof serverFailuresReplySchema>;
