@@ -50,6 +50,7 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "openai-key",
     OMNIO_ALLOWED_EMAILS: "",
+    SERVER_FAILURES_READER_USER_IDS: "0123456789abcdef01234567",
     FCM_SA_JSON: Buffer.from(JSON.stringify(serviceAccount), "utf8").toString("base64"),
     ...overrides,
   };
@@ -106,6 +107,7 @@ describe("async transcription provider configuration", () => {
     TRANSACTIONAL_EMAIL_FROM: "Sesori <hello@example.com>",
     OPENAI_API_KEY: "key",
     OMNIO_ALLOWED_EMAILS: "",
+    SERVER_FAILURES_READER_USER_IDS: "0123456789abcdef01234567",
     PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY: Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),
     FCM_SA_JSON: Buffer.from(
       JSON.stringify({
@@ -618,6 +620,28 @@ describe("configSchema", () => {
 
     assert.equal(result.success, true);
     assert.equal(result.data?.AUTH_DEV_BYPASS_ENABLED, true);
+  });
+});
+
+describe("server failure reader configuration", () => {
+  it("requires at least one user id", () => {
+    const { SERVER_FAILURES_READER_USER_IDS: _readers, ...missing } = validEnv();
+
+    for (const env of [missing, validEnv({ SERVER_FAILURES_READER_USER_IDS: "" })]) {
+      const result = configSchemaForTest.safeParse(env);
+      assert.deepEqual(result.error?.issues[0]?.path[0], "SERVER_FAILURES_READER_USER_IDS");
+    }
+  });
+
+  it("reads a comma list of user ids and refuses anything else", () => {
+    const [first, second] = ["0123456789abcdef01234567", "89abcdef0123456789abcdef"];
+    const result = configSchemaForTest.safeParse(validEnv({ SERVER_FAILURES_READER_USER_IDS: `${first}, ${second}` }));
+
+    assert.deepEqual(result.data?.SERVER_FAILURES_READER_USER_IDS, [first, second]);
+    assert.equal(
+      configSchemaForTest.safeParse(validEnv({ SERVER_FAILURES_READER_USER_IDS: "me@example.com" })).success,
+      false,
+    );
   });
 });
 

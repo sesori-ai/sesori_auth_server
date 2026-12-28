@@ -164,6 +164,13 @@ const baseConfigSchema = z.object({
     .string()
     .transform((value) => (value === "" ? [] : value.split(",").map((entry) => entry.trim().toLowerCase())))
     .pipe(z.array(omnioAllowlistEntrySchema)),
+  // Accounts allowed to read GET /auth/server-failures: a comma list of user ids.
+  SERVER_FAILURES_READER_USER_IDS: z
+    .string()
+    .transform((value) => value.split(",").map((entry) => entry.trim()))
+    .pipe(
+      z.array(z.string().regex(/^[0-9a-f]{24}$/, "SERVER_FAILURES_READER_USER_IDS must be a comma list of user ids")),
+    ),
   // A voice id from Soniox `GET /v1/interaction-models` for omnio-v1.
   OMNIO_VOICE: z.string().min(1).max(128).default("Emma"),
   FCM_SA_JSON: z

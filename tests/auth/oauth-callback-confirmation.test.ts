@@ -81,6 +81,7 @@ function createTestConfig(): Config {
     OPENAI_METADATA_MODEL: "gpt-6-luna",
     OPENAI_VOICE_SUMMARY_MODEL: "gpt-6-luna",
     OMNIO_ALLOWED_EMAILS: [],
+    SERVER_FAILURES_READER_USER_IDS: ["0123456789abcdef01234567"],
     OMNIO_VOICE: "Emma",
     SONIOX_REGION: "eu",
     SONIOX_ASYNC_MODEL: "stt-async-v6",

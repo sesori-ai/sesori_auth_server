@@ -62,6 +62,8 @@ import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
+import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
+import { ServerFailureService } from "./services/server-failure-service.js";
 import { OptionalEmailRecipientRepository } from "./repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
 import { ResendEmailClient } from "./clients/resend-email-client.js";
@@ -157,6 +159,7 @@ async function main() {
       repo: config.ISSUE_REPORTS_GITHUB_REPO,
     }),
   });
+  const serverFailureService = new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker });
@@ -327,6 +330,7 @@ async function main() {
     feedbackService,
     deviceKeyService,
     issueReportService,
+    serverFailureService,
     notificationService,
     activationService,
     stateStore,
@@ -352,7 +356,7 @@ async function main() {
     app,
     mongo: dbConnector,
     waiters: [pendingAuthStore, appClientPresenceService],
-    readDrainers: [appClientPresenceService],
+    readDrainers: [appClientPresenceService, { drainReleasedReads: () => serverFailureService.drain() }],
     producers: [bridgeStateTracker, activationReminderService, issueReportService],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),

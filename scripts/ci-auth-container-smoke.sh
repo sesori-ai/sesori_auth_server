@@ -91,6 +91,7 @@ docker run -d --name "$auth" --network "$network" -p 3001:3001 \
   -e PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY="$analytics_key" \
   -e OPENAI_API_KEY=ci-test \
   -e OMNIO_ALLOWED_EMAILS= \
+  -e SERVER_FAILURES_READER_USER_IDS=0123456789abcdef01234567 \
   -e RESEND_API_KEY=ci-test \
   -e TRANSACTIONAL_EMAIL_FROM=ci@example.com \
   -e ASYNC_TRANSCRIPTION_PROVIDER=openai \

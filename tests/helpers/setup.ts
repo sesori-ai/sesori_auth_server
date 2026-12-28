@@ -38,6 +38,8 @@ import { InstallScriptService } from "../../src/services/install-script-service.
 import { LegalDocumentService } from "../../src/services/legal-document-service.js";
 import { TokenService } from "../../src/services/token-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
+import { ServerFailureRepository } from "../../src/repositories/server-failure-repo.js";
+import { ServerFailureService } from "../../src/services/server-failure-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
 import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
 import { VoiceSummaryService } from "../../src/services/voice-summary-service.js";
@@ -84,6 +86,7 @@ export type TestContext = {
   tokenService: TokenService;
   pendingAuthStore: PendingAuthStore;
   appClientPresenceService: AppClientPresenceService;
+  serverFailureService: ServerFailureService;
   cleanup: () => Promise<void>;
   createUser: (opts?: {
     provider?: string;
@@ -110,6 +113,7 @@ export type TestAppOverrides = {
   appClientPresenceService?: AppClientPresenceService;
   settingsService?: SettingsService;
   issueReportGithub?: GithubIssueCreator;
+  serverFailureService?: ServerFailureService;
   emailSender?: TransactionalEmailSender;
   voiceService?: VoiceService;
   /** Registers the Omnio routes when set; they stay unregistered by default, as without a US Soniox key. */
@@ -178,6 +182,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
   process.env.OMNIO_ALLOWED_EMAILS ??= "";
+  process.env.SERVER_FAILURES_READER_USER_IDS ??= "0123456789abcdef01234567";
   process.env.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY ??= testProductAnalyticsPseudonymizationKey.toString("base64");
   process.env.FCM_SA_JSON ??= Buffer.from(
     JSON.stringify({
@@ -249,6 +254,9 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     issueReportRepo: new IssueReportRepository(dbAccessor),
     github: overrides?.issueReportGithub ?? new FakeGithubIssues(),
   });
+  const serverFailureService =
+    overrides?.serverFailureService ??
+    new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
   const notificationService =
     overrides?.notificationService ?? new NotificationService(deviceTokenRepo, null, settingsService);
   const bridgeStateTracker = overrides?.bridgeStateTracker ?? new BridgeStateTracker({ notificationService });
@@ -320,6 +328,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     feedbackService,
     deviceKeyService,
     issueReportService,
+    serverFailureService,
     notificationService,
     activationService,
     stateStore,
@@ -436,6 +445,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   async function cleanup(): Promise<void> {
     await bridgeStateTracker.dispose();
     await app.close();
+    await serverFailureService.drain();
     await dbAccessor.getDb(MongoDbDatabase.Auth).dropDatabase();
     await dbConnector.close();
     if (mongoServer) {
@@ -449,6 +459,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     tokenService,
     pendingAuthStore,
     appClientPresenceService,
+    serverFailureService,
     cleanup,
     createUser,
     createExpiredRefreshToken,

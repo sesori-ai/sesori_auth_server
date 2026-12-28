@@ -11,6 +11,7 @@ import { ed25519PublicKeySchema } from "./key-directory.js";
 import { devicePlatformSchema, deviceTokenKindSchema, notificationPermissionSchema } from "./device.js";
 import { FeedbackIssue, FeedbackSource, feedbackPlatformSchema } from "./feedback.js";
 import { IssueReportSource, issueReportVersionsSchema } from "./issue-report.js";
+import { ServerFailureErrorType } from "./server-failure.js";
 import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js";
 import {
   ProductAnalyticsEventName,
@@ -230,6 +231,19 @@ export const feedbackSchema = z.object({
 });
 
 export type Feedback = z.infer<typeof feedbackSchema>;
+
+// One counter per day, route, status and error type. These are the only fields
+// the user agreed to store: never add an account, address, message or time.
+export const serverFailureSchema = z.object({
+  _id: z.uuid(),
+  day: z.date(), // UTC midnight
+  route: z.string(), // method and route template, never the request URL
+  status: z.number().int(),
+  errorType: z.enum(ServerFailureErrorType),
+  count: z.number().int(),
+});
+
+export type ServerFailure = z.infer<typeof serverFailureSchema>;
 
 // One document per accepted issue report. The description and excerpt may hold
 // pasted code or secrets, so they are never logged and are deleted with the
