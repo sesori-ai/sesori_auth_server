@@ -66,7 +66,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
    * @param args.system - System prompt to set the assistant's behavior
    * @param args.userMessage - User message to send to the assistant
    * @param args.model - Model to use (overrides the default model if provided)
-   * @param args.responseFormat - Optional response format (e.g., { type: "json_object" })
+   * @param args.responseFormat - Optional response format (e.g., a JSON schema)
    * @param args.userId - User ID to use for safety identifier
    * @returns The content string from the first choice in the response
    */
@@ -85,7 +85,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
           { role: "user", content: args.userMessage },
         ],
         ...(args.responseFormat ? { response_format: args.responseFormat } : {}),
-        reasoning_effort: "minimal",
+        reasoning_effort: "none",
         safety_identifier: args.userId,
       },
       { timeout: 30_000 },
@@ -113,7 +113,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
           { role: "system", content: args.system },
           { role: "user", content: args.userMessage },
         ],
-        reasoning_effort: "minimal",
+        reasoning_effort: "none",
         safety_identifier: args.userId,
       },
       { timeout: 30_000 },

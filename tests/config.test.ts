@@ -696,6 +696,6 @@ describe("voice Omnio configuration", () => {
     const result = configSchemaForTest.safeParse(validEnv());
 
     assert.equal(result.data?.OMNIO_VOICE, "Emma");
-    assert.equal(result.data?.OPENAI_VOICE_SUMMARY_MODEL, "gpt-5-nano");
+    assert.equal(result.data?.OPENAI_VOICE_SUMMARY_MODEL, "gpt-6-luna");
   });
 });

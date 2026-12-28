@@ -36,7 +36,7 @@ function createService(args: {
     dailyUsageRepo: {
       incrementVoiceSummaryRequestCount: async () => ({ previousCount: args.previousCount ?? 0 }),
     },
-    model: "gpt-5-nano",
+    model: "gpt-6-luna",
     now: () => clock.shift() ?? 0,
   });
 }
@@ -54,7 +54,7 @@ describe("VoiceSummaryService", () => {
 
     assert.deepEqual(result, { summary: "The user fixed the build.", generationMs: 733 });
     assert.equal(completions.length, 1);
-    assert.equal(completions[0]?.model, "gpt-5-nano");
+    assert.equal(completions[0]?.model, "gpt-6-luna");
     assert.equal(completions[0]?.userId, "u1");
     assert.equal(completions[0]?.userMessage, "User: fix the build");
   });

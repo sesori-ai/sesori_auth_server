@@ -309,7 +309,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     voiceOmnio: {
       accessPolicy: new OmnioAccessPolicy({ allowlist: effectiveConfig.OMNIO_ALLOWED_EMAILS, authService }),
       omnioInteractionService: overrides?.omnioInteractionService ?? null,
-      voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-5-nano" }),
+      voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: "gpt-6-luna" }),
     },
     desktopLinkEmailService,
     installScriptService,
