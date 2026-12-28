@@ -337,6 +337,16 @@ link from the account to its GitHub issues, so delete them last:
    db.issueReports.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
    ```
 
+### Server failures
+
+| Method | Path                    | Auth   | Description |
+| ------ | ----------------------- | ------ | ----------- |
+| `GET`  | `/auth/server-failures` | Bearer | `{ "failures": [{ "day", "route", "status", "errorType", "count" }] }`, newest day first. `403` unless the account is in `SERVER_FAILURES_READER_USER_IDS` |
+
+Every answer of 500 or above adds one to a counter per UTC day, route template, status and error type in the
+`serverFailures` collection. Nothing else is stored: no account, address, text or message. `errorType` is the name of
+one of our own error classes, otherwise `unknown`. MongoDB deletes a counter 30 days after its day.
+
 ### Notifications
 
 Push notifications are forwarded to Firebase Cloud Messaging. Every notification carries a `category`, and the server **drops it per device** when that device has switched the matching toggle off in `/auth/settings/:deviceId`.
@@ -580,6 +590,7 @@ The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encry
 | `SONIOX_API_KEY`               | Soniox API key. Required when `ASYNC_TRANSCRIPTION_PROVIDER=soniox` **or** when `REALTIME_TRANSCRIPTION_ENABLED` is true — realtime always runs on Soniox, so enabling it on the default OpenAI async provider still requires this key or startup fails. Keep it in the encrypted env only. |
 | `SONIOX_REGION`                | Soniox project region: `us` or `eu`. Must match the API key's project region. Default `us`. |
 | `OMNIO_ALLOWED_EMAILS`         | **Required.** Comma list of accounts allowed to use the Omnio voice test routes: account emails, matched case-insensitively, or `github:<id>` with a GitHub account's numeric user id (for accounts without a public email). Any other entry fails startup, blank ones included. Exactly empty means nobody. |
+| `SERVER_FAILURES_READER_USER_IDS` | **Required.** Comma list of the user ids allowed to read `GET /auth/server-failures`. Missing, empty or not a user id fails startup. |
 | `OMNIO_VOICE`                  | Soniox voice id for Omnio, from `GET /v1/interaction-models`. Default `Emma`. The Omnio routes need `SONIOX_API_KEY` and `SONIOX_REGION=us`. |
 | `OPENAI_VOICE_SUMMARY_MODEL`   | OpenAI model for `POST /sessions/voice-summary`. Default `gpt-6-luna`. |
 | `SONIOX_ASYNC_MODEL`           | Soniox async model. Default `stt-async-v6`. |

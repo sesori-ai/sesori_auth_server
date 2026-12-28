@@ -19,4 +19,5 @@ export enum AuthDbCollection {
   Feedback = "feedback",
   IssueReports = "issueReports",
   ProductAnalyticsEvents = "productAnalyticsEvents",
+  ServerFailures = "serverFailures",
 }

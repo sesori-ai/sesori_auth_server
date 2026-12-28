@@ -31,6 +31,8 @@ import type { ProductAnalyticsPreferenceService } from "./services/product-analy
 import type { SettingsService } from "./services/settings-service.js";
 import type { FeedbackService } from "./services/feedback-service.js";
 import type { DeviceKeyService } from "./services/device-key-service.js";
+import { ServerFailureErrorType } from "./models/server-failure.js";
+import { type ServerFailureService, toServerFailureErrorType } from "./services/server-failure-service.js";
 import type { IssueReportService } from "./services/issue-report-service.js";
 import type { OptionalEmailRouteServices } from "./optional-email-composition.js";
 import { installRoutes } from "./routes/install.js";
@@ -53,11 +55,19 @@ import { settingsRoutes } from "./routes/settings/settings.js";
 import { feedbackRoutes } from "./routes/feedback.js";
 import { keyDirectoryRoutes } from "./routes/key-directory.js";
 import { issueReportRoutes } from "./routes/issue-reports.js";
+import { serverFailureRoutes } from "./routes/server-failures.js";
 import { optionalEmailUnsubscribeRoutes } from "./routes/optional-email-unsubscribe.js";
 import { optionalEmailWebhookRoutes } from "./routes/optional-email-webhook.js";
 import { voiceRealtimeRoutes, type VoiceRealtimeRouteOptions } from "./routes/voice-realtime.js";
 import { voiceOmnioRoutes, type VoiceOmnioServices } from "./routes/voice-omnio.js";
 import { MAX_TRANSPORT_PAYLOAD_BYTES } from "./routes/voice-realtime-support.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** Set by the error handler; stays `unknown` when a route answers 5xx itself. */
+    failureErrorType: ServerFailureErrorType;
+  }
+}
 
 export type AppServices = {
   config: Config;
@@ -76,6 +86,7 @@ export type AppServices = {
   feedbackService: FeedbackService;
   deviceKeyService: DeviceKeyService;
   issueReportService: IssueReportService;
+  serverFailureService: ServerFailureService;
   notificationService: NotificationService;
   activationService: ActivationService;
   stateStore: StateStore;
@@ -130,7 +141,25 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
 
   app.decorateRequest("user", null);
 
+  app.decorateRequest("failureErrorType", ServerFailureErrorType.Unknown);
+
+  // Sees every answer, including a 5xx a route sends without throwing. The
+  // route template, never request.url, because URLs carry ids and tokens.
+  app.addHook("onResponse", async (request, reply) => {
+    if (reply.statusCode < 500) {
+      return;
+    }
+
+    services.serverFailureService.record({
+      route: request.routeOptions.url ? `${request.method} ${request.routeOptions.url}` : "unmatched route",
+      status: reply.statusCode,
+      errorType: request.failureErrorType,
+    });
+  });
+
   app.setErrorHandler((error, request, reply) => {
+    request.failureErrorType = toServerFailureErrorType({ error });
+
     if (error instanceof ApiError) {
       const hasDetail = Boolean(error.debugMessage || error.nestedError);
 
@@ -342,6 +371,11 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     issueReportService: services.issueReportService,
     tokenService: services.tokenService,
     resolveClientIp,
+    requireAuth,
+  });
+  await app.register(serverFailureRoutes, {
+    serverFailureService: services.serverFailureService,
+    readerUserIds: services.config.SERVER_FAILURES_READER_USER_IDS,
     requireAuth,
   });
   await app.register(sessionRoutes, {

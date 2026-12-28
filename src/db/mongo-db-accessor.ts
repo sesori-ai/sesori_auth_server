@@ -92,6 +92,11 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
         // export would replace its oldest partition with a partial copy.
         { spec: { receivedAt: 1 }, options: { expireAfterSeconds: 777_600 } },
       ],
+      [AuthDbCollection.ServerFailures]: [
+        { spec: { day: 1, route: 1, status: 1, errorType: 1 }, options: { unique: true } },
+        // Counts are deleted 30 days after their day.
+        { spec: { day: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } },
+      ],
     },
   } satisfies DatabaseConfig<AuthDbCollection>,
 };
