@@ -31,6 +31,7 @@ async function waitFor(condition: () => boolean): Promise<void> {
 describe("IssueReportService mirroring", () => {
   let ctx: TestContext;
   let repo: IssueReportRepository;
+  let mirrorFailures: unknown[];
 
   before(async () => {
     ctx = await createTestApp();
@@ -42,11 +43,20 @@ describe("IssueReportService mirroring", () => {
   });
 
   beforeEach(async () => {
+    mirrorFailures = [];
     await reports().deleteMany({});
   });
 
   function reports() {
     return ctx.dbAccessor.getCollection<IssueReport>(MongoDbDatabase.Auth, AuthDbCollection.IssueReports);
+  }
+
+  function createService(args: { github: FakeGithubIssues }): IssueReportService {
+    return new IssueReportService({
+      issueReportRepo: repo,
+      github: args.github,
+      onMirrorFailed: ({ error }) => mirrorFailures.push(error),
+    });
   }
 
   // Stores a report the way a crashed inline mirror leaves it: unmirrored, lease expired.
@@ -65,11 +75,11 @@ describe("IssueReportService mirroring", () => {
   it("never lets a sweep take a report a request is still mirroring inline", async () => {
     const github = new FakeGithubIssues();
     github.delayMs = 50;
-    const service = new IssueReportService({ issueReportRepo: repo, github });
+    const service = createService({ github });
 
     const inline = service.submit({ userId: new ObjectId().toHexString(), report: report({ title: "held open" }) });
     await waitFor(() => github.started === 1);
-    const sweep = await new IssueReportService({ issueReportRepo: repo, github }).mirrorUnmirrored();
+    const sweep = await createService({ github }).mirrorUnmirrored();
     assert.deepEqual(await inline, { duplicate: false });
 
     assert.equal(sweep.mirrored, 0);
@@ -87,8 +97,8 @@ describe("IssueReportService mirroring", () => {
     }
     const github = new FakeGithubIssues();
     github.delayMs = 10;
-    const first = new IssueReportService({ issueReportRepo: repo, github });
-    const second = new IssueReportService({ issueReportRepo: repo, github });
+    const first = createService({ github });
+    const second = createService({ github });
 
     const [a, b] = await Promise.all([first.mirrorUnmirrored(), second.mirrorUnmirrored()]);
 
@@ -110,7 +120,7 @@ describe("IssueReportService mirroring", () => {
     });
     assert.ok(stored);
     const github = new FakeGithubIssues();
-    const service = new IssueReportService({ issueReportRepo: repo, github });
+    const service = createService({ github });
 
     assert.equal((await service.mirrorUnmirrored()).mirrored, 0);
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -126,7 +136,7 @@ describe("IssueReportService mirroring", () => {
     await seedExpired({ title: "left by a previous run" });
     const github = new FakeGithubIssues();
     github.delayMs = 20;
-    const service = new IssueReportService({ issueReportRepo: repo, github });
+    const service = createService({ github });
 
     service.start();
     await service.dispose();
@@ -145,7 +155,7 @@ describe("IssueReportService mirroring", () => {
     github.hold = new Promise((resolve) => {
       release = resolve;
     });
-    const service = new IssueReportService({ issueReportRepo: repo, github });
+    const service = createService({ github });
 
     service.start();
     await waitFor(() => github.started === 1);
@@ -170,16 +180,17 @@ describe("IssueReportService mirroring", () => {
     github.failWith = new Error("GITHUB_INSTALLATION_TOKEN_FAILED status=401");
     const errorLog = mock.method(console, "error", () => {});
     try {
-      const result = await new IssueReportService({ issueReportRepo: repo, github }).mirrorUnmirrored();
+      const result = await createService({ github }).mirrorUnmirrored();
 
       assert.equal(result.mirrored, 0);
       assert.equal(github.started, 1);
+      assert.deepEqual(mirrorFailures, [github.failWith]);
     } finally {
       errorLog.mock.restore();
     }
 
     github.failWith = null;
-    const retry = await new IssueReportService({ issueReportRepo: repo, github }).mirrorUnmirrored();
+    const retry = await createService({ github }).mirrorUnmirrored();
 
     assert.equal(retry.mirrored, 2);
     assert.equal(github.calls[0].title, "first");

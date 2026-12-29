@@ -26,13 +26,19 @@ export type IssueReportSubmitResult = { duplicate: boolean };
 export class IssueReportService {
   readonly #repo: IssueReportRepository;
   readonly #github: GithubIssueCreator;
+  readonly #onMirrorFailed: (args: { error: unknown }) => void;
   #sweepTimer: NodeJS.Timeout | null = null;
   #runningSweep: Promise<void> | null = null;
   #disposed = false;
 
-  constructor(deps: { issueReportRepo: IssueReportRepository; github: GithubIssueCreator }) {
+  constructor(deps: {
+    issueReportRepo: IssueReportRepository;
+    github: GithubIssueCreator;
+    onMirrorFailed: (args: { error: unknown }) => void;
+  }) {
     this.#repo = deps.issueReportRepo;
     this.#github = deps.github;
+    this.#onMirrorFailed = deps.onMirrorFailed;
   }
 
   async submit(args: { userId: string; report: SubmitIssueReportBody }): Promise<IssueReportSubmitResult> {
@@ -83,6 +89,7 @@ export class IssueReportService {
         },
         (error: unknown) => {
           console.error("[IssueReports] Sweep failed:", error instanceof Error ? error.message : "unknown");
+          this.#onMirrorFailed({ error });
         },
       )
       .finally(() => {
@@ -138,6 +145,7 @@ export class IssueReportService {
         `[IssueReports] Mirror failed for report ${id}:`,
         error instanceof Error ? error.message : "unknown",
       );
+      this.#onMirrorFailed({ error });
       await this.#repo.releaseLease({ id });
       return false;
     }

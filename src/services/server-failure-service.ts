@@ -1,5 +1,5 @@
 import { ApiError, safeErrorType } from "../lib/errors.js";
-import { type ServerFailureCount, ServerFailureErrorType } from "../models/server-failure.js";
+import { type BackgroundTask, type ServerFailureCount, ServerFailureErrorType } from "../models/server-failure.js";
 import { todayUtcDateKey } from "../repositories/daily-usage-repo.js";
 import type { ServerFailureRepository } from "../repositories/server-failure-repo.js";
 
@@ -34,6 +34,11 @@ export class ServerFailureService {
       })
       .finally(() => this.#pendingWrites.delete(write));
     this.#pendingWrites.add(write);
+  }
+
+  /** Counts a failure the request's answer does not show, or that has no request. */
+  recordBackground(args: { task: BackgroundTask; error: unknown }): void {
+    this.record({ route: args.task, status: 500, errorType: toServerFailureErrorType({ error: args.error }) });
   }
 
   list(): Promise<ServerFailureCount[]> {

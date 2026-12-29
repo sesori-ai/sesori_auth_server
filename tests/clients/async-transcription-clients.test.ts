@@ -57,12 +57,16 @@ function createFakeSdk(
   return { sdk, calls };
 }
 
-function createClient(sdk: SonioxAsyncSdk): SonioxTranscriptionClient {
+function createClient(
+  sdk: SonioxAsyncSdk,
+  onCleanupFailed: (args: { error: unknown }) => void = () => {},
+): SonioxTranscriptionClient {
   return new SonioxTranscriptionClient({
     sdk,
     model: "stt-async-v6",
     timeoutMs: 5_000,
     cleanupTimeoutMs: 1_000,
+    onCleanupFailed,
   });
 }
 
@@ -201,8 +205,10 @@ describe("SonioxTranscriptionClient", () => {
       },
     });
 
-    const result = await createClient(failing.sdk).transcribe(request());
+    const failures: unknown[] = [];
+    const result = await createClient(failing.sdk, ({ error }) => failures.push(error)).transcribe(request());
     assert.equal(result.text, "hello world");
+    assert.equal(failures.length, 1);
   });
 
   it("preserves the transcript when only the file delete fails", async () => {
@@ -408,6 +414,7 @@ describe("SonioxTranscriptionClient", () => {
       model: "stt-async-v6",
       timeoutMs: 5,
       cleanupTimeoutMs: 1_000,
+      onCleanupFailed: () => {},
     });
 
     await expectReason(() => client.transcribe(request()), TranscriptionFailureReason.Timeout);

@@ -1395,6 +1395,7 @@ describe("voice realtime route", () => {
         realtimeClient: provider,
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
+        onUsageWriteFailed: () => {},
       });
       const localCtx = await createTestApp({
         realtimeService,
@@ -1444,6 +1445,7 @@ describe("voice realtime route", () => {
         realtimeClient: new ShutdownProviderClient(),
         dailyUsageRepo: new RoundTripDailyUsageRepository() as unknown as DailyUsageRepository,
         policy: SHUTDOWN_POLICY,
+        onUsageWriteFailed: () => {},
       });
       const localCtx = await createTestApp({
         realtimeService,

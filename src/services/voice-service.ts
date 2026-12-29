@@ -39,17 +39,20 @@ export class VoiceService {
   readonly #dailyUsageRepo: DailyUsageRepository;
   readonly #dailyLimitSeconds: number;
   readonly #publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy;
+  readonly #onUsageWriteFailed: (args: { error: unknown }) => void;
 
   constructor(deps: {
     transcriptionClient: AsyncTranscriptionClient;
     dailyUsageRepo: DailyUsageRepository;
     dailyLimitSeconds: number;
     publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy;
+    onUsageWriteFailed: (args: { error: unknown }) => void;
   }) {
     this.#transcriptionClient = deps.transcriptionClient;
     this.#dailyUsageRepo = deps.dailyUsageRepo;
     this.#dailyLimitSeconds = deps.dailyLimitSeconds;
     this.#publicErrorPolicy = deps.publicErrorPolicy;
+    this.#onUsageWriteFailed = deps.onUsageWriteFailed;
   }
 
   /**
@@ -115,6 +118,7 @@ export class VoiceService {
       console.error("[VoiceService] transcription_usage_write_failed", {
         errorType: error instanceof Error ? error.name : "UnknownError",
       });
+      this.#onUsageWriteFailed({ error });
       dailySecondsRemaining = Math.max(0, this.#dailyLimitSeconds - usedSeconds - durationSeconds);
     }
 

@@ -350,6 +350,7 @@ describe("RealtimeTranscriptionService", () => {
     }
 
     assert.equal(writeFail.events.at(-1)?.type, "complete");
+    assert.equal(writeFail.usageWriteFailures.length, 1);
     assert.equal(JSON.stringify(errors).includes(USER_ID), false);
 
     const progress = createHarness();
@@ -915,10 +916,12 @@ function createHarness(
     options.usedSecondsGate,
   );
   const events: ServiceEvent[] = [];
+  const usageWriteFailures: unknown[] = [];
   const service = new RealtimeTranscriptionService({
     realtimeClient: provider,
     dailyUsageRepo: usage as unknown as DailyUsageRepository,
     policy: options.policy ?? POLICY,
+    onUsageWriteFailed: ({ error }) => usageWriteFailures.push(error),
     now: options.now,
     scheduleTimeout: options.scheduleTimeout,
   });
@@ -926,6 +929,7 @@ function createHarness(
     provider,
     usage,
     events,
+    usageWriteFailures,
     service,
     start: (startOptions: StartOptions = {}) =>
       service.start({

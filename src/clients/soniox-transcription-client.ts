@@ -48,12 +48,20 @@ export class SonioxTranscriptionClient implements AsyncTranscriptionClient {
   readonly #model: string;
   readonly #timeoutMs: number;
   readonly #cleanupTimeoutMs: number;
+  readonly #onCleanupFailed: (args: { error: unknown }) => void;
 
-  constructor(deps: { sdk: SonioxAsyncSdk; model: string; timeoutMs: number; cleanupTimeoutMs: number }) {
+  constructor(deps: {
+    sdk: SonioxAsyncSdk;
+    model: string;
+    timeoutMs: number;
+    cleanupTimeoutMs: number;
+    onCleanupFailed: (args: { error: unknown }) => void;
+  }) {
     this.#sdk = deps.sdk;
     this.#model = deps.model;
     this.#timeoutMs = deps.timeoutMs;
     this.#cleanupTimeoutMs = deps.cleanupTimeoutMs;
+    this.#onCleanupFailed = deps.onCleanupFailed;
   }
 
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
@@ -174,6 +182,7 @@ export class SonioxTranscriptionClient implements AsyncTranscriptionClient {
         resource,
         errorType: safeErrorType({ error }),
       });
+      this.#onCleanupFailed({ error });
       return false;
     }
   }
