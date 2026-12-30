@@ -320,9 +320,13 @@ export class PendingAuthStore {
   /**
    * Promote a staged session to `complete`. Only valid from `awaiting_confirmation`.
    * Returns null if the session is missing, expired, or not in the expected state.
+   * The access token is made now: the staged one may be about to run out.
    */
-  confirmSession(tokenHash: string): PendingAuthSession | null {
-    const entry = this.#getActiveEntry(tokenHash);
+  confirmSession(params: {
+    tokenHash: string;
+    signAccessToken: (user: UserProfile) => string;
+  }): PendingAuthSession | null {
+    const entry = this.#getActiveEntry(params.tokenHash);
     if (!entry || entry.session.status !== PendingAuthStatus.AwaitingConfirmation) {
       return null;
     }
@@ -333,9 +337,9 @@ export class PendingAuthStore {
     }
 
     return this.#updateSession({
-      tokenHash,
+      tokenHash: params.tokenHash,
       status: PendingAuthStatus.Complete,
-      tokens: stagedTokens,
+      tokens: { ...stagedTokens, accessToken: params.signAccessToken(stagedUser) },
       user: stagedUser,
       accountStatus: stagedAccountStatus,
       stagedTokens: undefined,

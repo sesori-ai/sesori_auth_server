@@ -1,6 +1,7 @@
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import { OAuthClientType } from "../../src/models/api.js";
 import { AccountStatus } from "../../src/types/account.js";
 import { OAuthProviderName, type OAuthExchangeParams, type OAuthTokens } from "../../src/types/oauth.js";
@@ -19,7 +20,7 @@ class AccountPerCodeClient extends FakeOAuthClient {
 
   protected override async resolveIdentity(tokens: OAuthTokens) {
     const email = tokens.token.includes("@") ? tokens.token : null;
-    return { providerUserId: tokens.token, providerUsername: tokens.token, email };
+    return { providerUserId: tokens.token, providerUsername: tokens.token || null, email };
   }
 }
 
@@ -67,7 +68,12 @@ for (const provider of Object.values(OAuthProviderName)) {
               url: "/auth/session/status",
               headers: { "x-sesori-session-token": sessionToken },
             })
-          ).json<{ status: string; accountStatus: AccountStatus; user: { providerUserId: string } }>(),
+          ).json<{
+            status: string;
+            accessToken: string;
+            accountStatus: AccountStatus;
+            user: { providerUserId: string };
+          }>(),
       };
     }
 
@@ -137,6 +143,28 @@ for (const provider of Object.values(OAuthProviderName)) {
       const page = await signIn.comeBack('<b>"maya".1');
       assert.ok(page.body.includes("Signing in as <strong>&lt;b&gt;&quot;maya&quot;</strong>"));
       assert.equal((await signIn.comeBack('<b>"maya".1')).body, page.body);
+    });
+
+    it("leaves the account line out when the provider gives neither address nor name", async () => {
+      const page = await (await startSignIn()).comeBack(".1");
+      assert.match(page.body, /One more step/);
+      assert.equal(page.body.includes("Signing in as"), false);
+    });
+
+    it("hands over a full-length access token however late Confirm comes", async () => {
+      const signIn = await startSignIn();
+      const token = readConfirmationToken((await signIn.comeBack("maya.6")).body);
+      mock.timers.enable({ apis: ["Date"], now: Date.now() + 14 * 60 * 1000 });
+      try {
+        await signIn.press("confirm", token);
+        const { accessToken } = await signIn.result();
+        const { exp } = z
+          .object({ exp: z.number() })
+          .parse(JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString()));
+        assert.equal(exp, Math.floor(Date.now() / 1000) + 15 * 60);
+      } finally {
+        mock.timers.reset();
+      }
     });
 
     it("opens only the phone apps, and with a link that carries nothing", async () => {

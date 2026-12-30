@@ -200,6 +200,7 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
     return await handleProviderCallbackAction({
       request,
       reply,
+      authService,
       pendingAuthStore,
       signInStepService,
     });

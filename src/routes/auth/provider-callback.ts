@@ -298,6 +298,7 @@ async function handleProviderErrorCallback(params: {
 export async function handleProviderCallbackAction(params: {
   request: FastifyRequest;
   reply: FastifyReply;
+  authService: AuthService;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
 }): Promise<FastifyReply> {
@@ -371,7 +372,12 @@ export async function handleProviderCallbackAction(params: {
     });
   }
 
-  const completedSession = isCurrentPage ? params.pendingAuthStore.confirmSession(session.tokenHash) : null;
+  const completedSession = isCurrentPage
+    ? params.pendingAuthStore.confirmSession({
+        tokenHash: session.tokenHash,
+        signAccessToken: (user) => params.authService.signAccessToken(user),
+      })
+    : null;
   if (!completedSession) {
     return sendErrorPage({
       reply: params.reply,
@@ -603,6 +609,7 @@ export async function registerProviderConfirmRoute(
   fastify: FastifyInstance,
   options: {
     providerName: OAuthProviderName;
+    authService: AuthService;
     pendingAuthStore: PendingAuthStore;
     signInStepService: SignInStepService;
   },
@@ -625,6 +632,7 @@ export async function registerProviderConfirmRoute(
       return await handleProviderCallbackAction({
         request,
         reply,
+        authService: options.authService,
         pendingAuthStore: options.pendingAuthStore,
         signInStepService: options.signInStepService,
       });

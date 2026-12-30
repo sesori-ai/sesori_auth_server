@@ -144,7 +144,8 @@ function createTestServices(params: {
         },
       };
     },
-  } as AppServices["authService"];
+    signAccessToken: () => TEST_TOKENS.accessToken,
+  } as unknown as AppServices["authService"];
 
   return {
     config: createTestConfig(),
