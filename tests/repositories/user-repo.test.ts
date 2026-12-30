@@ -448,12 +448,12 @@ describe("UserRepository", () => {
       modifiedCount: 1,
     });
     assert.deepEqual(await repo.findProductAnalyticsPreferenceBackfillBatch({ afterUserId: null, batchLimit: 2 }), []);
-    assert.deepEqual(await repo.findProductAnalyticsPreference({ userId: firstId.toHexString() }), {
+    assert.partialDeepStrictEqual(await repo.findProductAnalyticsPreference({ userId: firstId.toHexString() }), {
       preference: ProductAnalyticsPreference.Enabled,
       updatedAt: firstCreatedAt,
       revision: 1,
     });
-    assert.deepEqual(await repo.findProductAnalyticsPreference({ userId: secondId.toHexString() }), {
+    assert.partialDeepStrictEqual(await repo.findProductAnalyticsPreference({ userId: secondId.toHexString() }), {
       preference: ProductAnalyticsPreference.Disabled,
       updatedAt: secondCreatedAt,
       revision: 1,

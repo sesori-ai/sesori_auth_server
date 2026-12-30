@@ -50,7 +50,7 @@ export const productAnalyticsRoutes: FastifyPluginAsync<ProductAnalyticsRouteOpt
             ? { kind: ProductAnalyticsPreferenceAgeKind.Unlimited }
             : {
                 kind: ProductAnalyticsPreferenceAgeKind.SinceChange,
-                milliseconds: Math.max(0, Date.now() - record.updatedAt.getTime()),
+                milliseconds: Math.max(0, record.readAt.getTime() - record.updatedAt.getTime()),
               },
       });
       if (!replyResult.success) {
