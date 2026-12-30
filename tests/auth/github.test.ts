@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { ObjectId } from "mongodb";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
+import { readConfirmationToken } from "../helpers/confirmation-page.js";
 import { FakeOAuthClient } from "../helpers/fake-oauth-client.js";
 import { PendingAuthStore } from "../../src/services/pending-auth-store.js";
 import { MongoDbDatabase, AuthDbCollection } from "../../src/types/mongo.js";
@@ -228,7 +229,11 @@ describe("GitHub OAuth routes", () => {
         method: "POST",
         url: "/auth/github/callback/confirm",
         headers: { "content-type": "application/json" },
-        payload: JSON.stringify({ state: initBody.state, action: "confirm" }),
+        payload: JSON.stringify({
+          state: initBody.state,
+          action: "confirm",
+          confirmationToken: readConfirmationToken(callbackRes.body),
+        }),
       });
       assert.equal(confirmRes.statusCode, 200);
 
@@ -257,7 +262,7 @@ describe("GitHub OAuth routes", () => {
       });
       const initBody2 = initRes2.json<{ state: string }>();
 
-      await ctx.app.inject({
+      const callbackRes2 = await ctx.app.inject({
         method: "GET",
         url: `/auth/github/callback?code=fake-code-2&state=${initBody2.state}`,
       });
@@ -265,7 +270,11 @@ describe("GitHub OAuth routes", () => {
         method: "POST",
         url: "/auth/github/callback/confirm",
         headers: { "content-type": "application/json" },
-        payload: JSON.stringify({ state: initBody2.state, action: "deny" }),
+        payload: JSON.stringify({
+          state: initBody2.state,
+          action: "deny",
+          confirmationToken: readConfirmationToken(callbackRes2.body),
+        }),
       });
 
       assert.equal(denyRes.statusCode, 200);

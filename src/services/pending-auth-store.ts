@@ -89,6 +89,10 @@ type PendingAuthSessionRecord = PendingAuthSession & {
   stagedTokens?: PendingAuthTokens;
   stagedUser?: UserProfile;
   stagedAccountStatus?: AccountStatus;
+  /** SHA-256 of the provider code the staged data came from, so a reload finds its page again. */
+  stagedCodeHash?: string;
+  /** One-time value of the confirmation page shown for the staged data. Never part of `PendingAuthSession`. */
+  confirmationToken?: string;
 };
 
 type StatusWaiter = {
@@ -223,16 +227,19 @@ export class PendingAuthStore {
   }
 
   /**
-   * Stage tokens for an explicit confirm step. Transitions `pending → awaiting_confirmation`.
+   * Stage tokens for an explicit confirm step. Transitions `pending → awaiting_confirmation`,
+   * or replaces what an earlier return of the same sign-in staged. The returned
+   * `confirmationToken` belongs on the page rendered for this return and nowhere else.
    * Caller MUST later call `confirmSession` or `denySession` to release.
    * Returns null if the session is missing, expired, or already in a terminal state.
    */
   stageCompletion(params: {
     tokenHash: string;
+    code: string;
     tokens: PendingAuthTokens;
     user: UserProfile;
     accountStatus: AccountStatus;
-  }): PendingAuthSession | null {
+  }): { session: PendingAuthSession; confirmationToken: string } | null {
     const entry = this.#getActiveEntry(params.tokenHash);
     if (!entry) {
       return null;
@@ -247,18 +254,52 @@ export class PendingAuthStore {
       return null;
     }
 
-    return this.#updateSession({
+    // The same return arriving twice keeps the page it already has.
+    const existingToken = this.findConfirmationToken({ tokenHash: params.tokenHash, code: params.code });
+    if (existingToken) {
+      return { session: this.#cloneSession(entry.session), confirmationToken: existingToken };
+    }
+
+    const { stagedUser, stagedAccountStatus } = entry.session;
+    const confirmationToken = crypto.randomBytes(32).toString("hex");
+    const session = this.#updateSession({
       tokenHash: params.tokenHash,
       status: PendingAuthStatus.AwaitingConfirmation,
       stagedTokens: params.tokens,
       stagedUser: params.user,
       // A second return of the same sign-in finds the account the first one created: it is still a new one.
-      stagedAccountStatus: entry.session.stagedAccountStatus ?? params.accountStatus,
+      stagedAccountStatus:
+        stagedUser?.id === params.user.id ? (stagedAccountStatus ?? params.accountStatus) : params.accountStatus,
+      stagedCodeHash: PendingAuthStore.hashToken(params.code),
+      confirmationToken,
       tokens: undefined,
       user: undefined,
       accountStatus: undefined,
       errorMessage: undefined,
     });
+    return session ? { session, confirmationToken } : null;
+  }
+
+  /** The value of the page already shown for this provider code, or null when the code is a new return. */
+  findConfirmationToken(params: { tokenHash: string; code: string }): string | null {
+    const session = this.#getActiveEntry(params.tokenHash)?.session;
+    if (!session?.confirmationToken || session.stagedCodeHash !== PendingAuthStore.hashToken(params.code)) {
+      return null;
+    }
+    return session.confirmationToken;
+  }
+
+  /** Whether the value comes from the confirmation page that is current for this sign-in. */
+  isCurrentConfirmation(params: { tokenHash: string; confirmationToken: string }): boolean {
+    const expected = this.#getActiveEntry(params.tokenHash)?.session.confirmationToken;
+    if (!expected) {
+      return false;
+    }
+    // Hashed first: timingSafeEqual needs equal lengths, and the submitted value can have any.
+    return crypto.timingSafeEqual(
+      Buffer.from(PendingAuthStore.hashToken(expected)),
+      Buffer.from(PendingAuthStore.hashToken(params.confirmationToken)),
+    );
   }
 
   /**
@@ -577,6 +618,8 @@ export class PendingAuthStore {
     stagedTokens?: PendingAuthTokens;
     stagedUser?: UserProfile;
     stagedAccountStatus?: AccountStatus;
+    stagedCodeHash?: string;
+    confirmationToken?: string;
     tokens?: PendingAuthTokens;
     user?: UserProfile;
     accountStatus?: AccountStatus;
@@ -591,6 +634,8 @@ export class PendingAuthStore {
     entry.session.stagedTokens = params.stagedTokens ? { ...params.stagedTokens } : params.stagedTokens;
     entry.session.stagedUser = params.stagedUser ? { ...params.stagedUser } : params.stagedUser;
     entry.session.stagedAccountStatus = params.stagedAccountStatus;
+    entry.session.stagedCodeHash = params.stagedCodeHash;
+    entry.session.confirmationToken = params.confirmationToken;
     entry.session.tokens = params.tokens ? { ...params.tokens } : params.tokens;
     entry.session.user = params.user ? { ...params.user } : params.user;
     entry.session.accountStatus = params.accountStatus;

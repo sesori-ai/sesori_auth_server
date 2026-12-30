@@ -11,6 +11,7 @@ import { SignInStepService } from "../../src/services/sign-in-step-service.js";
 import { AccountStatus } from "../../src/types/account.js";
 import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
 import { OAuthProviderName } from "../../src/types/oauth.js";
+import { readConfirmationToken } from "../helpers/confirmation-page.js";
 import { FakeOAuthClient } from "../helpers/fake-oauth-client.js";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 
@@ -38,11 +39,11 @@ describe("sign-in step counts", () => {
     });
     const state = new URL(init.json<{ authUrl: string }>().authUrl).searchParams.get("state");
     const showPage = () => ctx.app.inject({ method: "GET", url: `/auth/github/callback?code=c&state=${state}` });
-    const confirm = () =>
+    const confirm = (page: { body: string }) =>
       ctx.app.inject({
         method: "POST",
         url: "/auth/github/callback/confirm",
-        payload: { state, action: "confirm" },
+        payload: { state, action: "confirm", confirmationToken: readConfirmationToken(page.body) },
       });
     return { showPage, confirm };
   }
@@ -50,10 +51,11 @@ describe("sign-in step counts", () => {
   it("counts the page and the confirmation once per sign-in, with only the allowed fields", async () => {
     const { showPage, confirm } = await startSignIn();
 
-    assert.match((await showPage()).body, /Confirm Sesori sign-in/);
+    const page = await showPage();
+    assert.match(page.body, /Confirm Sesori sign-in/);
     await showPage(); // a reload
-    assert.match((await confirm()).body, /Sign-in confirmed/);
-    await confirm(); // a second press
+    assert.match((await confirm(page)).body, /Sign-in confirmed/);
+    await confirm(page); // a second press
     await ctx.signInStepService.drain();
 
     const collection = ctx.dbAccessor.getCollection<SignInStepDocument>(
@@ -101,7 +103,7 @@ describe("sign-in step counts", () => {
 
     const pages = await Promise.all([showPage(), showPage()]);
     assert.ok(pages.every((page) => page.body.includes("Confirm Sesori sign-in")));
-    assert.match((await confirm()).body, /Sign-in confirmed/);
+    assert.match((await confirm(pages[0])).body, /Sign-in confirmed/);
     await ctx.signInStepService.drain();
 
     const counts = (await ctx.signInStepService.list()).map(({ step, count }) => ({ step, count }));

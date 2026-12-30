@@ -77,7 +77,7 @@ The newer flow keeps the client in control of when tokens are issued. The client
 | ------ | ------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------ |
 | `POST` | `/auth/github/init`             | No   | Start pending GitHub OAuth (requires `X-Sesori-Session-Token` header, `clientType` body; optional `device` `{ name, osVersion?, appVersion? }`) |
 | `GET`  | `/auth/github/callback`         | No   | Provider redirect → renders the confirmation interstitial HTML                                               |
-| `POST` | `/auth/github/callback/confirm` | No   | User confirms/denies sign-in (form-encoded body `state`, `action`)                                           |
+| `POST` | `/auth/github/callback/confirm` | No   | User confirms/denies sign-in (form-encoded body `state`, `action`, `confirmationToken`)                       |
 | `POST` | `/auth/google/init`             | No   | (same shape as github)                                                                                       |
 | `GET`  | `/auth/google/callback`         | No   | (same)                                                                                                       |
 | `POST` | `/auth/google/callback/confirm` | No   | (same)                                                                                                       |

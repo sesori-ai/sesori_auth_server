@@ -11,6 +11,7 @@ import { AccountStatus } from "../../src/types/account.js";
 import { ClientIpSource } from "../../src/types/client-ip.js";
 import { OAuthProviderName, type OAuthExchangeParams, type OAuthIdentity } from "../../src/types/oauth.js";
 import { AsyncTranscriptionProvider } from "../../src/types/transcription.js";
+import { readConfirmationToken } from "../helpers/confirmation-page.js";
 import { FakeOAuthClient } from "../helpers/fake-oauth-client.js";
 
 const VALID_SESSION_TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -266,7 +267,11 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/github/callback/confirm",
       headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ state: session.state, action: "confirm" }),
+      payload: JSON.stringify({
+        state: session.state,
+        action: "confirm",
+        confirmationToken: readConfirmationToken(callbackResponse.body),
+      }),
     });
 
     assert.equal(confirmResponse.statusCode, 200);
@@ -352,7 +357,23 @@ describe("OAuth callback confirmation flow", () => {
         store: shortLivedStore,
         tokenSuffix: "2",
       });
+      const page = await shortLivedApp.inject({
+        method: "GET",
+        url: `/auth/github/callback?code=test-code&state=${session.state}`,
+      });
       currentTime = new Date(currentTime.getTime() + 5_000);
+
+      const lateConfirm = await shortLivedApp.inject({
+        method: "POST",
+        url: "/auth/github/callback/confirm",
+        headers: { "content-type": "application/json" },
+        payload: JSON.stringify({
+          state: session.state,
+          action: "confirm",
+          confirmationToken: readConfirmationToken(page.body),
+        }),
+      });
+      assert.equal(lateConfirm.statusCode, 410);
 
       const res = await shortLivedApp.inject({
         method: "GET",
@@ -379,7 +400,11 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/github/callback/confirm",
       headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ state: session.state, action: "deny" }),
+      payload: JSON.stringify({
+        state: session.state,
+        action: "deny",
+        confirmationToken: readConfirmationToken(callbackRes.body),
+      }),
     });
 
     assert.equal(denyRes.statusCode, 200);
@@ -460,7 +485,11 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/google/callback/confirm",
       headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ state: session.state, action: "confirm" }),
+      payload: JSON.stringify({
+        state: session.state,
+        action: "confirm",
+        confirmationToken: readConfirmationToken(callbackRes.body),
+      }),
     });
 
     assert.equal(confirmRes.statusCode, 200);
@@ -503,7 +532,11 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/github/callback/confirm",
       headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ state: session.state, action: "deny" }),
+      payload: JSON.stringify({
+        state: session.state,
+        action: "deny",
+        confirmationToken: readConfirmationToken(callbackRes.body),
+      }),
     });
     assert.equal(denyRes.statusCode, 200);
     assert.match(denyRes.body, /Sign-in cancelled/);
@@ -512,7 +545,11 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/github/callback/confirm",
       headers: { "content-type": "application/json" },
-      payload: JSON.stringify({ state: session.state, action: "confirm" }),
+      payload: JSON.stringify({
+        state: session.state,
+        action: "confirm",
+        confirmationToken: readConfirmationToken(callbackRes.body),
+      }),
     });
 
     assert.match(confirmRes.body, /Sign-in cancelled|already cancelled/);
@@ -545,7 +582,7 @@ describe("OAuth callback confirmation flow", () => {
   it("accepts form-encoded confirm submissions (AR-3 happy path)", async () => {
     const session = createPendingSession({ provider: OAuthProviderName.Github, tokenSuffix: "b" });
 
-    await app.inject({
+    const callbackRes = await app.inject({
       method: "GET",
       url: `/auth/github/callback?code=test-b&state=${session.state}`,
     });
@@ -554,7 +591,7 @@ describe("OAuth callback confirmation flow", () => {
       method: "POST",
       url: "/auth/github/callback/confirm",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      payload: `state=${encodeURIComponent(session.state)}&action=confirm`,
+      payload: `state=${encodeURIComponent(session.state)}&action=confirm&confirmationToken=${readConfirmationToken(callbackRes.body)}`,
     });
 
     assert.equal(confirmRes.statusCode, 200);
