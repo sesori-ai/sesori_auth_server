@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 28, 2026_
+_Last updated: December 30, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -91,7 +91,7 @@ The Sesori desktop app sends these same account-linked product analytics events 
 - emails you send us
 - attachments, logs, screenshots, or descriptions you provide in support requests
 - our support responses and related internal notes
-- issue reports you send from the app: the title and description you write (common personal data in them, such as your home folder path, email addresses and tokens, is removed on your device before sending), where the report came from (Settings or an agent draft), your platform, whether you want us to contact you, and a random report ID
+- issue reports you send from the app: the title and description you write (common personal data in them, such as your home folder path, email addresses and tokens, is removed on your device before sending), where the report came from (Settings or an agent draft), your platform, whether you want us to contact you, the email address you enter for our answer if your account has none, and a random report ID
 - if you choose to attach them: the app and operating system versions, and for a report an agent drafted, the Bridge and coding-agent versions and a log excerpt of up to 16,000 characters, which you see before sending
 
 Apart from what you write or choose to include yourself, issue reports never include attachments, screenshots, device identifiers, your IP address or crash logs. We store each report with your account, and we copy it, without your account ID or email address, into a private issue tracker hosted by GitHub.
