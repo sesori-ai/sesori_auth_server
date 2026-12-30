@@ -148,7 +148,7 @@ describe("GitHub OAuth routes", () => {
 
       assert.equal(res.statusCode, 200);
       const body = res.json<{ authUrl: string; state: string; userCode: string; expiresIn: number }>();
-      assert.equal(body.expiresIn, 300);
+      assert.equal(body.expiresIn, 900);
       assert.match(body.state, /^[a-f0-9]{64}$/);
       assert.match(body.userCode, /^[A-Z2-9]{4}$/);
 

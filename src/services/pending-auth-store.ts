@@ -29,12 +29,12 @@ import { OAuthProviderName } from "../types/oauth.js";
  * NOT schedule per-entry timers — that would queue 10k callbacks under load.
  */
 
-const DEFAULT_SESSION_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_SESSIONS = 10_000;
 
 // User-visible 4-character code for anti-phishing visual matching only.
 // Crockford-style alphabet (omits I/O/0/1 to avoid OCR/handwriting ambiguity).
-// 32^4 ≈ 1M codes — sufficient for visual uniqueness within the 5-min TTL
+// 32^4 ≈ 1M codes — sufficient for visual uniqueness within the 15-min TTL
 // window. NOT used as a server-side validation token.
 const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const USER_CODE_LENGTH = 4;
