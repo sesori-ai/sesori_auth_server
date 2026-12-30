@@ -88,7 +88,7 @@ describe("OAuth init routes", () => {
     assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
     assert.match(body.state, /^[a-f0-9]{64}$/i);
     assert.match(body.userCode, /^[A-Z0-9]{4}$/);
-    assert.ok(body.expiresIn > 0 && body.expiresIn <= 300);
+    assert.ok(body.expiresIn > 0 && body.expiresIn <= 900);
 
     const pendingSession = pendingAuthStore.getSession(PendingAuthStore.hashToken(VALID_GITHUB_SESSION_TOKEN));
     assert.ok(pendingSession);
@@ -178,7 +178,7 @@ describe("OAuth init routes", () => {
     assert.equal(authUrl.searchParams.get("code_challenge_method"), "S256");
     assert.match(body.state, /^[a-f0-9]{64}$/i);
     assert.match(body.userCode, /^[A-Z0-9]{4}$/);
-    assert.ok(body.expiresIn > 0 && body.expiresIn <= 300);
+    assert.ok(body.expiresIn > 0 && body.expiresIn <= 900);
 
     const pendingSession = pendingAuthStore.getSession(PendingAuthStore.hashToken(VALID_GOOGLE_SESSION_TOKEN));
     assert.ok(pendingSession);

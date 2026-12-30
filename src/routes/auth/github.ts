@@ -151,6 +151,7 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
 
   await registerProviderConfirmRoute(fastify, {
     providerName: OAuthProviderName.Github,
+    authService,
     pendingAuthStore,
     signInStepService,
   });

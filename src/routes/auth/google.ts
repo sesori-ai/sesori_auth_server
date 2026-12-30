@@ -157,6 +157,7 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
 
   await registerProviderConfirmRoute(fastify, {
     providerName: OAuthProviderName.Google,
+    authService,
     pendingAuthStore,
     signInStepService,
   });

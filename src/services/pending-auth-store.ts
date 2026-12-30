@@ -29,12 +29,12 @@ import { OAuthProviderName } from "../types/oauth.js";
  * NOT schedule per-entry timers — that would queue 10k callbacks under load.
  */
 
-const DEFAULT_SESSION_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_SESSIONS = 10_000;
 
 // User-visible 4-character code for anti-phishing visual matching only.
 // Crockford-style alphabet (omits I/O/0/1 to avoid OCR/handwriting ambiguity).
-// 32^4 ≈ 1M codes — sufficient for visual uniqueness within the 5-min TTL
+// 32^4 ≈ 1M codes — sufficient for visual uniqueness within the 15-min TTL
 // window. NOT used as a server-side validation token.
 const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const USER_CODE_LENGTH = 4;
@@ -78,6 +78,13 @@ export type PendingAuthSession = {
    * interstitial. UNTRUSTED — recognition aid only (see `deviceInfoSchema`).
    */
   device?: DeviceInfo;
+};
+
+/** What the confirmation page shows and submits. */
+export type PendingConfirmation = {
+  session: PendingAuthSession;
+  user: UserProfile;
+  confirmationToken: string;
 };
 
 type PendingAuthStoreEntry = {
@@ -239,7 +246,7 @@ export class PendingAuthStore {
     tokens: PendingAuthTokens;
     user: UserProfile;
     accountStatus: AccountStatus;
-  }): { session: PendingAuthSession; confirmationToken: string } | null {
+  }): PendingConfirmation | null {
     const entry = this.#getActiveEntry(params.tokenHash);
     if (!entry) {
       return null;
@@ -255,9 +262,9 @@ export class PendingAuthStore {
     }
 
     // The same return arriving twice keeps the page it already has.
-    const existingToken = this.findConfirmationToken({ tokenHash: params.tokenHash, code: params.code });
-    if (existingToken) {
-      return { session: this.#cloneSession(entry.session), confirmationToken: existingToken };
+    const existing = this.findConfirmation({ tokenHash: params.tokenHash, code: params.code });
+    if (existing) {
+      return existing;
     }
 
     const { stagedUser, stagedAccountStatus } = entry.session;
@@ -277,16 +284,24 @@ export class PendingAuthStore {
       accountStatus: undefined,
       errorMessage: undefined,
     });
-    return session ? { session, confirmationToken } : null;
+    return session ? { session, user: { ...params.user }, confirmationToken } : null;
   }
 
-  /** The value of the page already shown for this provider code, or null when the code is a new return. */
-  findConfirmationToken(params: { tokenHash: string; code: string }): string | null {
+  /** What the page already shown for this provider code needs, or null when the code is a new return. */
+  findConfirmation(params: { tokenHash: string; code: string }): PendingConfirmation | null {
     const session = this.#getActiveEntry(params.tokenHash)?.session;
-    if (!session?.confirmationToken || session.stagedCodeHash !== PendingAuthStore.hashToken(params.code)) {
+    if (
+      !session?.confirmationToken ||
+      !session.stagedUser ||
+      session.stagedCodeHash !== PendingAuthStore.hashToken(params.code)
+    ) {
       return null;
     }
-    return session.confirmationToken;
+    return {
+      session: this.#cloneSession(session),
+      user: { ...session.stagedUser },
+      confirmationToken: session.confirmationToken,
+    };
   }
 
   /** Whether the value comes from the confirmation page that is current for this sign-in. */
@@ -305,9 +320,13 @@ export class PendingAuthStore {
   /**
    * Promote a staged session to `complete`. Only valid from `awaiting_confirmation`.
    * Returns null if the session is missing, expired, or not in the expected state.
+   * The access token is made now: the staged one may be about to run out.
    */
-  confirmSession(tokenHash: string): PendingAuthSession | null {
-    const entry = this.#getActiveEntry(tokenHash);
+  confirmSession(params: {
+    tokenHash: string;
+    signAccessToken: (user: UserProfile) => string;
+  }): PendingAuthSession | null {
+    const entry = this.#getActiveEntry(params.tokenHash);
     if (!entry || entry.session.status !== PendingAuthStatus.AwaitingConfirmation) {
       return null;
     }
@@ -318,9 +337,9 @@ export class PendingAuthStore {
     }
 
     return this.#updateSession({
-      tokenHash,
+      tokenHash: params.tokenHash,
       status: PendingAuthStatus.Complete,
-      tokens: stagedTokens,
+      tokens: { ...stagedTokens, accessToken: params.signAccessToken(stagedUser) },
       user: stagedUser,
       accountStatus: stagedAccountStatus,
       stagedTokens: undefined,

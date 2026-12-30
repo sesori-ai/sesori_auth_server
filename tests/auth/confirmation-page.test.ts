@@ -1,6 +1,7 @@
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import { OAuthClientType } from "../../src/models/api.js";
 import { AccountStatus } from "../../src/types/account.js";
 import { OAuthProviderName, type OAuthExchangeParams, type OAuthTokens } from "../../src/types/oauth.js";
@@ -14,11 +15,12 @@ class AccountPerCodeClient extends FakeOAuthClient {
     if (!params.code.includes(".")) {
       throw new Error("bad code");
     }
-    return { token: params.code.split(".")[0] };
+    return { token: params.code.slice(0, params.code.lastIndexOf(".")) };
   }
 
   protected override async resolveIdentity(tokens: OAuthTokens) {
-    return { providerUserId: tokens.token, providerUsername: tokens.token, email: null };
+    const email = tokens.token.includes("@") ? tokens.token : null;
+    return { providerUserId: tokens.token, providerUsername: tokens.token || null, email };
   }
 }
 
@@ -33,13 +35,13 @@ for (const provider of Object.values(OAuthProviderName)) {
 
     after(() => ctx.cleanup());
 
-    async function startSignIn() {
+    async function startSignIn(clientType = OAuthClientType.AppIOS) {
       const sessionToken = randomBytes(32).toString("hex");
       const init = await ctx.app.inject({
         method: "POST",
         url: `/auth/${provider}/init`,
         headers: { "x-sesori-session-token": sessionToken },
-        payload: { clientType: OAuthClientType.AppIOS },
+        payload: { clientType },
       });
       const { state } = init.json<{ state: string }>();
       const form = (fields: Record<string, string>) => new URLSearchParams({ state, ...fields }).toString();
@@ -66,7 +68,12 @@ for (const provider of Object.values(OAuthProviderName)) {
               url: "/auth/session/status",
               headers: { "x-sesori-session-token": sessionToken },
             })
-          ).json<{ status: string; accountStatus: AccountStatus; user: { providerUserId: string } }>(),
+          ).json<{
+            status: string;
+            accessToken: string;
+            accountStatus: AccountStatus;
+            user: { providerUserId: string };
+          }>(),
       };
     }
 
@@ -126,6 +133,56 @@ for (const provider of Object.values(OAuthProviderName)) {
       const pages = await Promise.all([signIn.comeBack("maya.4"), signIn.comeBack("maya.4")]);
       assert.equal(pages[0].body, pages[1].body);
       assert.match((await signIn.press("confirm", readConfirmationToken(pages[0].body))).body, /Sign-in confirmed/);
+    });
+
+    it("names the account, and writes it as text", async () => {
+      const address = `maya+${provider}@example.com`;
+      assert.ok((await (await startSignIn()).comeBack(`${address}.1`)).body.includes(`<strong>${address}</strong>`));
+
+      const signIn = await startSignIn();
+      const page = await signIn.comeBack('<b>"maya".1');
+      assert.ok(page.body.includes("Signing in as <strong>&lt;b&gt;&quot;maya&quot;</strong>"));
+      assert.equal((await signIn.comeBack('<b>"maya".1')).body, page.body);
+    });
+
+    it("leaves the account line out when the provider gives neither address nor name", async () => {
+      const page = await (await startSignIn()).comeBack(".1");
+      assert.match(page.body, /One more step/);
+      assert.equal(page.body.includes("Signing in as"), false);
+    });
+
+    it("hands over a full-length access token however late Confirm comes", async () => {
+      const signIn = await startSignIn();
+      const token = readConfirmationToken((await signIn.comeBack("maya.6")).body);
+      mock.timers.enable({ apis: ["Date"], now: Date.now() + 14 * 60 * 1000 });
+      try {
+        await signIn.press("confirm", token);
+        const { accessToken } = await signIn.result();
+        const { exp } = z
+          .object({ exp: z.number() })
+          .parse(JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString()));
+        assert.equal(exp, Math.floor(Date.now() / 1000) + 15 * 60);
+      } finally {
+        mock.timers.reset();
+      }
+    });
+
+    it("opens only the phone apps, and with a link that carries nothing", async () => {
+      const link = 'href="com.sesori.app:/signed-in"';
+      for (const [clientType, message, opens] of [
+        [OAuthClientType.AppIOS, "Go back to Sesori to continue.", true],
+        [OAuthClientType.AppAndroid, "Go back to Sesori to continue.", true],
+        [OAuthClientType.AppMacOS, "Go back to the Sesori app.", false],
+        [OAuthClientType.BridgeLinux, "Go back to your terminal.", false],
+        [OAuthClientType.App, "Go back to Sesori to continue.", false],
+      ] as const) {
+        const signIn = await startSignIn(clientType);
+        const token = readConfirmationToken((await signIn.comeBack("maya.5")).body);
+        const confirmed = await signIn.press("confirm", token);
+        assert.ok(confirmed.body.includes(message));
+        assert.equal(confirmed.body.includes(link), opens);
+        assert.equal((await signIn.press("confirm", token)).body, confirmed.body);
+      }
     });
   });
 }

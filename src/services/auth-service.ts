@@ -182,6 +182,15 @@ export class AuthService {
     };
   }
 
+  /** A new access token for a user this service signed in just before. */
+  signAccessToken(user: UserProfile): string {
+    return this.#tokenService.signAccessToken({
+      userId: user.id,
+      provider: user.provider,
+      providerUserId: user.providerUserId,
+    });
+  }
+
   #signTokensForUser(params: {
     userId: string;
     provider: string;

@@ -52,7 +52,7 @@ describe("sign-in step counts", () => {
     const { showPage, confirm } = await startSignIn();
 
     const page = await showPage();
-    assert.match(page.body, /Confirm Sesori sign-in/);
+    assert.match(page.body, /One more step/);
     await showPage(); // a reload
     assert.match((await confirm(page)).body, /Sign-in confirmed/);
     await confirm(page); // a second press
@@ -102,7 +102,7 @@ describe("sign-in step counts", () => {
     const { showPage, confirm } = await startSignIn();
 
     const pages = await Promise.all([showPage(), showPage()]);
-    assert.ok(pages.every((page) => page.body.includes("Confirm Sesori sign-in")));
+    assert.ok(pages.every((page) => page.body.includes("One more step")));
     assert.match((await confirm(pages[0])).body, /Sign-in confirmed/);
     await ctx.signInStepService.drain();
 
