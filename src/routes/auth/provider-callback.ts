@@ -188,6 +188,9 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       },
     );
 
+    // The provider's return can arrive twice at once; only the first one to get here shows the page for the first time.
+    const isFirstReturn =
+      params.deps.pendingAuthStore.getSessionByTokenHash(session.tokenHash)?.status === PendingAuthStatus.Pending;
     const stagedSession = params.deps.pendingAuthStore.stageCompletion({
       tokenHash: session.tokenHash,
       tokens: {
@@ -207,12 +210,14 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       });
     }
 
-    params.deps.signInStepService.record({
-      step: SignInStep.ConfirmPageShown,
-      provider: stagedSession.provider,
-      clientType: stagedSession.clientType,
-      account: result.accountStatus,
-    });
+    if (isFirstReturn) {
+      params.deps.signInStepService.record({
+        step: SignInStep.ConfirmPageShown,
+        provider: stagedSession.provider,
+        clientType: stagedSession.clientType,
+        account: result.accountStatus,
+      });
+    }
 
     return sendConfirmationPage({
       reply: params.reply,

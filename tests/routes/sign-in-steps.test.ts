@@ -15,6 +15,7 @@ import { FakeOAuthClient } from "../helpers/fake-oauth-client.js";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 
 const READER_USER_IDS: string[] = [];
+const identity = { providerUserId: "secret-id", providerUsername: "secret-name", email: null };
 
 describe("sign-in step counts", () => {
   let ctx: TestContext;
@@ -22,13 +23,13 @@ describe("sign-in step counts", () => {
   before(async () => {
     ctx = await createTestApp({
       configOverrides: { SERVER_FAILURES_READER_USER_IDS: READER_USER_IDS },
-      githubClient: new FakeOAuthClient({ providerUserId: "secret-id", providerUsername: "secret-name", email: null }),
+      githubClient: new FakeOAuthClient(identity),
     });
   });
 
   after(() => ctx.cleanup());
 
-  it("counts the page and the confirmation once per sign-in, with only the allowed fields", async () => {
+  async function startSignIn() {
     const init = await ctx.app.inject({
       method: "POST",
       url: "/auth/github/init",
@@ -43,6 +44,11 @@ describe("sign-in step counts", () => {
         url: "/auth/github/callback/confirm",
         payload: { state, action: "confirm" },
       });
+    return { showPage, confirm };
+  }
+
+  it("counts the page and the confirmation once per sign-in, with only the allowed fields", async () => {
+    const { showPage, confirm } = await startSignIn();
 
     assert.match((await showPage()).body, /Confirm Sesori sign-in/);
     await showPage(); // a reload
@@ -86,6 +92,28 @@ describe("sign-in step counts", () => {
 
     const ttl = (await collection.indexes()).find((index) => indexKeyMatches(index.key, { day: 1 }));
     assert.equal(ttl?.expireAfterSeconds, 2_592_000);
+  });
+
+  it("counts a return from the provider that arrives twice at once as one page of one new account", async () => {
+    await ctx.dbAccessor.getDb(MongoDbDatabase.Auth).collection(AuthDbCollection.SignInSteps).deleteMany({});
+    identity.providerUserId = "another-id";
+    const { showPage, confirm } = await startSignIn();
+
+    const pages = await Promise.all([showPage(), showPage()]);
+    assert.ok(pages.every((page) => page.body.includes("Confirm Sesori sign-in")));
+    assert.match((await confirm()).body, /Sign-in confirmed/);
+    await ctx.signInStepService.drain();
+
+    const counts = (await ctx.signInStepService.list()).map(({ step, count }) => ({ step, count }));
+    assert.deepEqual(
+      counts.sort((a, b) => a.step.localeCompare(b.step)),
+      [
+        { step: SignInStep.ConfirmPageShown, count: 1 },
+        { step: SignInStep.Confirmed, count: 1 },
+      ],
+    );
+    const accounts = new Set((await ctx.signInStepService.list()).map(({ account }) => account));
+    assert.equal(accounts.size, 1);
   });
 
   it("logs only the error's type when a write fails", async (t) => {

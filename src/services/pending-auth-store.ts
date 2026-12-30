@@ -252,7 +252,8 @@ export class PendingAuthStore {
       status: PendingAuthStatus.AwaitingConfirmation,
       stagedTokens: params.tokens,
       stagedUser: params.user,
-      stagedAccountStatus: params.accountStatus,
+      // A second return of the same sign-in finds the account the first one created: it is still a new one.
+      stagedAccountStatus: entry.session.stagedAccountStatus ?? params.accountStatus,
       tokens: undefined,
       user: undefined,
       accountStatus: undefined,
