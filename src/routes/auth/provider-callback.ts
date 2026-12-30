@@ -419,8 +419,11 @@ function sendConfirmationPage(params: {
   // a future contributor cannot accidentally introduce an open-action bug by
   // widening the enum to a user-influenced value.
   const formAction = `/auth/${encodeURIComponent(params.providerName)}/callback/confirm`;
-  return params.reply.status(200).header("Cache-Control", "no-store").type("text/html; charset=utf-8")
-    .send(`<!doctype html>
+  return params.reply
+    .status(200)
+    .header("Cache-Control", "no-store")
+    .header("Content-Security-Policy", "frame-ancestors 'none'")
+    .type("text/html; charset=utf-8").send(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />

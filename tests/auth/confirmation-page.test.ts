@@ -78,6 +78,7 @@ for (const provider of Object.values(OAuthProviderName)) {
 
       const page = await signIn.comeBack("maya.1");
       assert.equal(page.headers["cache-control"], "no-store");
+      assert.equal(page.headers["content-security-policy"], "frame-ancestors 'none'");
       for (const action of ["confirm", "deny"] as const) {
         for (const value of [undefined, "", "short", "0".repeat(64)]) {
           assert.equal((await signIn.press(action, value)).statusCode, 400);
