@@ -1,5 +1,5 @@
 import type { GithubIssueCreator } from "../clients/github-issues-client.js";
-import type { IssueReportVersions, SubmitIssueReportBody } from "../models/issue-report.js";
+import type { IssueReportVersions, MirroredIssueReport, SubmitIssueReportBody } from "../models/issue-report.js";
 import type { IssueReportRepository, MirrorableIssueReport } from "../repositories/issue-report-repo.js";
 
 // The request waits for the inline mirror, so keep it short; a miss is picked
@@ -152,7 +152,7 @@ export class IssueReportService {
   }
 }
 
-export function buildIssueBody(args: { id: string; report: SubmitIssueReportBody }): string {
+export function buildIssueBody(args: { id: string; report: MirroredIssueReport }): string {
   const { report } = args;
   const sections = [
     [

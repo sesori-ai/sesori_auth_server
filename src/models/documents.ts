@@ -276,6 +276,7 @@ export const issueReportSchema = z.object({
   source: z.enum(IssueReportSource),
   platform: devicePlatformSchema,
   contactAllowed: z.boolean(),
+  contactEmail: z.string().optional(),
   versions: issueReportVersionsSchema.optional(),
   excerpt: z.string().optional(),
   createdAt: z.date(),
