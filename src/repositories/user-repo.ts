@@ -140,7 +140,10 @@ export class UserRepository {
     return user;
   }
 
-  /** `readAt` is the database's time, as is `updatedAt`, so the two can be compared. */
+  /**
+   * `readAt` is the database's time, as is `updatedAt`, so the two can be compared. The age counts from the start of
+   * the MongoDB update, so it can include time before the change was visible to readers.
+   */
   async findProductAnalyticsPreference(input: {
     userId: string;
   }): Promise<(ProductAnalyticsPreferenceRecord & { readAt: Date }) | null> {
