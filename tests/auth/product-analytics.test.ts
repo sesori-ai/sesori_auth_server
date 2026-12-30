@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it, mock } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Collection, ObjectId, ReadConcernLevel, ReadPreference } from "mongodb";
 import { indexKeyMatches, indexMatchesDesired } from "../../src/db/mongo-db-accessor.js";
 import { BadRequestError } from "../../src/lib/errors.js";
@@ -102,12 +103,43 @@ describe("Product analytics preference routes", () => {
     assert.equal(restarted.kind, "since_change");
     assert.ok(restarted.milliseconds >= 0 && restarted.milliseconds < 30_000, `${restarted.milliseconds}`);
 
-    // Another instance's clock may be slightly ahead.
+    // After a failover, the new primary's clock may be slightly behind.
     await users.updateOne(
       { _id: new ObjectId(user.userId) },
       { $set: { productAnalyticsPreferenceUpdatedAt: new Date(Date.now() + 60_000) } },
     );
     assert.deepEqual(await readAge(), { kind: "since_change", milliseconds: 0 });
+  });
+
+  it("never counts the time a change was still on its way to the database", async (t) => {
+    const user = await ctx.createUser();
+    const headers = { authorization: `Bearer ${user.accessToken}`, "content-type": "application/json" };
+    const read = async () =>
+      (await ctx.app.inject({ method: "GET", url: "/product-analytics/preference", headers })).json();
+    const change = (input: { preference: ProductAnalyticsPreference; expectedRevision: number }) =>
+      ctx.app.inject({
+        method: "PUT",
+        url: "/product-analytics/preference",
+        headers,
+        payload: JSON.stringify({ ...input, operationId: randomUUID() }),
+      });
+    await change({ preference: ProductAnalyticsPreference.Disabled, expectedRevision: 1 });
+
+    const write = Collection.prototype.findOneAndUpdate;
+    t.mock.method(Collection.prototype, "findOneAndUpdate", async function (this: Collection, ...args: unknown[]) {
+      await sleep(300);
+      return Reflect.apply(write, this, args);
+    });
+    const enabling = change({ preference: ProductAnalyticsPreference.Enabled, expectedRevision: 2 });
+    await sleep(200);
+    const stillDisabledAt = performance.now();
+    assert.equal((await read()).preference, ProductAnalyticsPreference.Disabled);
+    assert.equal((await enabling).statusCode, 200);
+
+    const enabled = await read();
+    const elapsed = performance.now() - stillDisabledAt;
+    assert.equal(enabled.preference, ProductAnalyticsPreference.Enabled);
+    assert.ok(enabled.preferenceAge.milliseconds <= elapsed, `${enabled.preferenceAge.milliseconds} > ${elapsed}`);
   });
 
   it("fails closed if a post-start write bypasses required preference fields", async () => {
