@@ -13,9 +13,9 @@ export class SignInStepRepository {
   }
 
   async increment(args: Omit<SignInStepCount, "count">): Promise<void> {
-    const { day, step, provider, origin } = args;
+    const { day, step, provider, origin, account } = args;
     await this.#collection.updateOne(
-      { day: new Date(day), step, provider, origin },
+      { day: new Date(day), step, provider, origin, account },
       // A random id, because an ObjectId would also store the time of the first sign-in.
       { $inc: { count: 1 }, $setOnInsert: { _id: randomUUID() } },
       { upsert: true },
@@ -25,11 +25,12 @@ export class SignInStepRepository {
   /** Every stored count, newest day first. */
   async list(): Promise<SignInStepCount[]> {
     const steps = await this.#collection.find().sort({ day: -1 }).toArray();
-    return steps.map(({ day, step, provider, origin, count }) => ({
+    return steps.map(({ day, step, provider, origin, account, count }) => ({
       day: day.toISOString().slice(0, 10),
       step,
       provider,
       origin,
+      account,
       count,
     }));
   }

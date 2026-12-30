@@ -211,6 +211,7 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       step: SignInStep.ConfirmPageShown,
       provider: stagedSession.provider,
       clientType: stagedSession.clientType,
+      account: result.accountStatus,
     });
 
     return sendConfirmationPage({
@@ -368,11 +369,14 @@ export async function handleProviderCallbackAction(params: {
     });
   }
 
-  params.signInStepService.record({
-    step: SignInStep.Confirmed,
-    provider: completedSession.provider,
-    clientType: completedSession.clientType,
-  });
+  if (completedSession.accountStatus) {
+    params.signInStepService.record({
+      step: SignInStep.Confirmed,
+      provider: completedSession.provider,
+      clientType: completedSession.clientType,
+      account: completedSession.accountStatus,
+    });
+  }
 
   return sendSuccessPage({
     reply: params.reply,

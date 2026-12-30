@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AccountStatus } from "../types/account.js";
 import { OAuthProviderName } from "../types/oauth.js";
 
 /** The two steps of a browser sign-in that are counted: the confirm page was shown, and it was confirmed. */
@@ -20,6 +21,7 @@ export const signInStepCountSchema = z.object({
   step: z.enum(SignInStep),
   provider: z.enum(OAuthProviderName),
   origin: z.enum(SignInOrigin),
+  account: z.enum(AccountStatus), // whether this sign-in created the account
   count: z.number().int(),
 });
 

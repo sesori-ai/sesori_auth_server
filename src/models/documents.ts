@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { AccountStatus } from "../types/account.js";
 import { OAuthProviderName } from "../types/oauth.js";
 import {
   bridgeHostKeySchema,
@@ -247,13 +248,14 @@ export const serverFailureSchema = z.object({
 
 export type ServerFailure = z.infer<typeof serverFailureSchema>;
 
-// One counter per day, step, provider and origin. Never add an account, address, device or time.
+// One counter per day, step, provider, origin and new or existing account. Never add an account, address, device or time.
 export const signInStepDocumentSchema = z.object({
   _id: z.uuid(),
   day: z.date(), // UTC midnight
   step: z.enum(SignInStep),
   provider: z.enum(OAuthProviderName),
   origin: z.enum(SignInOrigin),
+  account: z.enum(AccountStatus), // whether the sign-in created it
   count: z.number().int(),
 });
 

@@ -98,7 +98,7 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
         { spec: { day: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } },
       ],
       [AuthDbCollection.SignInSteps]: [
-        { spec: { day: 1, step: 1, provider: 1, origin: 1 }, options: { unique: true } },
+        { spec: { day: 1, step: 1, provider: 1, origin: 1, account: 1 }, options: { unique: true } },
         // Counts are deleted 30 days after their day.
         { spec: { day: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } },
       ],

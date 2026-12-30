@@ -3,6 +3,7 @@ import { OAuthClientType } from "../models/api.js";
 import { SignInOrigin, type SignInStep, type SignInStepCount } from "../models/sign-in-step.js";
 import { todayUtcDateKey } from "../repositories/daily-usage-repo.js";
 import type { SignInStepRepository } from "../repositories/sign-in-step-repo.js";
+import type { AccountStatus } from "../types/account.js";
 import type { OAuthProviderName } from "../types/oauth.js";
 
 /** Counts how far browser sign-ins get. Never stores an account, address, device, session or time. */
@@ -15,10 +16,15 @@ export class SignInStepService {
   }
 
   /** Fire and forget: the page never waits for the write, and a failed write is only logged. */
-  record(args: { step: SignInStep; provider: OAuthProviderName; clientType: OAuthClientType | undefined }): void {
-    const { step, provider, clientType } = args;
+  record(args: {
+    step: SignInStep;
+    provider: OAuthProviderName;
+    clientType: OAuthClientType | undefined;
+    account: AccountStatus;
+  }): void {
+    const { step, provider, clientType, account } = args;
     const write = this.#repo
-      .increment({ day: todayUtcDateKey(), step, provider, origin: toSignInOrigin(clientType) })
+      .increment({ day: todayUtcDateKey(), step, provider, origin: toSignInOrigin(clientType), account })
       .catch((error: unknown) => {
         console.error("[SignInSteps] write failed", { errorType: safeErrorType({ error }) });
       })

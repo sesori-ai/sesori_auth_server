@@ -8,6 +8,7 @@ import { SignInOrigin, SignInStep } from "../../src/models/sign-in-step.js";
 import { todayUtcDateKey } from "../../src/repositories/daily-usage-repo.js";
 import type { SignInStepRepository } from "../../src/repositories/sign-in-step-repo.js";
 import { SignInStepService } from "../../src/services/sign-in-step-service.js";
+import { AccountStatus } from "../../src/types/account.js";
 import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
 import { OAuthProviderName } from "../../src/types/oauth.js";
 import { FakeOAuthClient } from "../helpers/fake-oauth-client.js";
@@ -70,6 +71,7 @@ describe("sign-in step counts", () => {
       day: todayUtcDateKey(),
       provider: OAuthProviderName.Github,
       origin: SignInOrigin.Desktop,
+      account: AccountStatus.Created,
       count: 1,
     };
     assert.deepEqual(
@@ -95,7 +97,12 @@ describe("sign-in step counts", () => {
         },
       } as unknown as SignInStepRepository,
     });
-    service.record({ step: SignInStep.Confirmed, provider: OAuthProviderName.Apple, clientType: undefined });
+    service.record({
+      step: SignInStep.Confirmed,
+      provider: OAuthProviderName.Apple,
+      clientType: undefined,
+      account: AccountStatus.Existing,
+    });
     await service.drain();
 
     assert.deepEqual(
