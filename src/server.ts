@@ -33,6 +33,7 @@ import type { FeedbackService } from "./services/feedback-service.js";
 import type { DeviceKeyService } from "./services/device-key-service.js";
 import { ServerFailureErrorType } from "./models/server-failure.js";
 import { type ServerFailureService, toServerFailureErrorType } from "./services/server-failure-service.js";
+import type { SignInStepService } from "./services/sign-in-step-service.js";
 import type { IssueReportService } from "./services/issue-report-service.js";
 import type { OptionalEmailRouteServices } from "./optional-email-composition.js";
 import { installRoutes } from "./routes/install.js";
@@ -87,6 +88,7 @@ export type AppServices = {
   deviceKeyService: DeviceKeyService;
   issueReportService: IssueReportService;
   serverFailureService: ServerFailureService;
+  signInStepService: SignInStepService;
   notificationService: NotificationService;
   activationService: ActivationService;
   stateStore: StateStore;
@@ -292,6 +294,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     stateStore: services.stateStore,
     githubClient: services.githubClient,
     pendingAuthStore: services.pendingAuthStore,
+    signInStepService: services.signInStepService,
   });
   await app.register(googleRoutes, {
     config: services.config,
@@ -299,6 +302,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     stateStore: services.stateStore,
     googleClient: services.googleClient,
     pendingAuthStore: services.pendingAuthStore,
+    signInStepService: services.signInStepService,
   });
   await app.register(appleRoutes, {
     config: services.config,
@@ -306,6 +310,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     stateStore: services.stateStore,
     appleClient: services.appleClient,
     pendingAuthStore: services.pendingAuthStore,
+    signInStepService: services.signInStepService,
   });
   await app.register(appleNativeRoutes, {
     authService: services.authService,
@@ -375,6 +380,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   });
   await app.register(serverFailureRoutes, {
     serverFailureService: services.serverFailureService,
+    signInStepService: services.signInStepService,
     readerUserIds: services.config.SERVER_FAILURES_READER_USER_IDS,
     requireAuth,
   });

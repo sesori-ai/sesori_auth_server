@@ -63,8 +63,10 @@ import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
 import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
+import { SignInStepRepository } from "./repositories/sign-in-step-repo.js";
 import { BackgroundTask } from "./models/server-failure.js";
 import { ServerFailureService } from "./services/server-failure-service.js";
+import { SignInStepService } from "./services/sign-in-step-service.js";
 import { OptionalEmailRecipientRepository } from "./repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
 import { ResendEmailClient } from "./clients/resend-email-client.js";
@@ -152,6 +154,7 @@ async function main() {
   const feedbackService = new FeedbackService({ feedbackRepo });
   const deviceKeyService = new DeviceKeyService({ deviceKeyRepo, userRepo });
   const serverFailureService = new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
+  const signInStepService = new SignInStepService({ signInStepRepo: new SignInStepRepository(dbAccessor) });
   const issueReportService = new IssueReportService({
     issueReportRepo,
     github: new GithubIssuesClient({
@@ -339,6 +342,7 @@ async function main() {
     deviceKeyService,
     issueReportService,
     serverFailureService,
+    signInStepService,
     notificationService,
     activationService,
     stateStore,
@@ -364,7 +368,11 @@ async function main() {
     app,
     mongo: dbConnector,
     waiters: [pendingAuthStore, appClientPresenceService],
-    readDrainers: [appClientPresenceService, { drainReleasedReads: () => serverFailureService.drain() }],
+    readDrainers: [
+      appClientPresenceService,
+      { drainReleasedReads: () => serverFailureService.drain() },
+      { drainReleasedReads: () => signInStepService.drain() },
+    ],
     producers: [bridgeStateTracker, activationReminderService, issueReportService],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),

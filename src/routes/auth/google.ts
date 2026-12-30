@@ -15,6 +15,7 @@ import type {
 } from "../../models/api.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
+import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
   createOAuthPendingInitReply,
   createPendingOAuthInit,
@@ -43,10 +44,11 @@ export type GoogleRouteOptions = {
   stateStore: StateStore;
   googleClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
+  signInStepService: SignInStepService;
 };
 
 export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, googleClient, pendingAuthStore } = opts;
+  const { config, authService, stateStore, googleClient, pendingAuthStore, signInStepService } = opts;
 
   fastify.get<{ Querystring: OAuthInitQuery; Reply: OAuthInitReply }>("/auth/google", async (request) => {
     const queryResult = googleInitQuerySchema.safeParse(request.query);
@@ -145,6 +147,7 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
         providerClient: googleClient,
         authService,
         pendingAuthStore,
+        signInStepService,
         clientId: config.GOOGLE_CLIENT_ID,
         clientSecret: config.GOOGLE_CLIENT_SECRET,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Google),
@@ -155,5 +158,6 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
   await registerProviderConfirmRoute(fastify, {
     providerName: OAuthProviderName.Google,
     pendingAuthStore,
+    signInStepService,
   });
 };
