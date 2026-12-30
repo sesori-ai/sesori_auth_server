@@ -37,7 +37,7 @@
 import { z } from "zod";
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import type { OAuthClient } from "../../clients/auth/oauth-client.js";
-import { OAuthClientType } from "../../models/api.js";
+import { OAuthClientType, type UserProfile } from "../../models/api.js";
 import { SignInStep } from "../../models/sign-in-step.js";
 import type { AuthService } from "../../services/auth-service.js";
 import {
@@ -72,6 +72,8 @@ const callbackActionBodySchema = z.object({
   action: z.enum(["confirm", "deny"]),
   confirmationToken: z.string().min(1),
 });
+
+type ConfirmationAction = z.infer<typeof callbackActionBodySchema>["action"];
 
 const MAX_REFLECTED_ERROR_LENGTH = 200;
 
@@ -134,11 +136,7 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
   switch (session.status) {
     case PendingAuthStatus.Complete:
     case PendingAuthStatus.Consumed:
-      return sendSuccessPage({
-        reply: params.reply,
-        title: "Sign-in already confirmed",
-        message: "This sign-in request has already been confirmed in Sesori.",
-      });
+      return sendConfirmedPage({ reply: params.reply, clientType: session.clientType });
     case PendingAuthStatus.Denied:
       return sendDeniedPage({
         reply: params.reply,
@@ -178,13 +176,12 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
   }
 
   // A reload repeats the same code and gets its page again. Any other code goes through the provider first.
-  const shownToken = params.deps.pendingAuthStore.findConfirmationToken({ tokenHash: session.tokenHash, code });
-  if (shownToken) {
+  const shown = params.deps.pendingAuthStore.findConfirmation({ tokenHash: session.tokenHash, code });
+  if (shown) {
     return sendConfirmationPage({
       reply: params.reply,
       providerName: params.deps.providerName,
-      session,
-      confirmationToken: shownToken,
+      ...shown,
     });
   }
 
@@ -236,8 +233,7 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
     return sendConfirmationPage({
       reply: params.reply,
       providerName: params.deps.providerName,
-      session: staged.session,
-      confirmationToken: staged.confirmationToken,
+      ...staged,
     });
   } catch (err) {
     params.request.log.warn(
@@ -271,11 +267,7 @@ async function handleProviderErrorCallback(params: {
   errorDescription?: string;
 }): Promise<FastifyReply> {
   if (params.session.status === PendingAuthStatus.Complete || params.session.status === PendingAuthStatus.Consumed) {
-    return sendSuccessPage({
-      reply: params.reply,
-      title: "Sign-in already confirmed",
-      message: "This sign-in request has already been confirmed in Sesori.",
-    });
+    return sendConfirmedPage({ reply: params.reply, clientType: params.session.clientType });
   }
 
   if (params.error === "access_denied") {
@@ -345,11 +337,7 @@ export async function handleProviderCallbackAction(params: {
   }
 
   if (session.status === PendingAuthStatus.Complete || session.status === PendingAuthStatus.Consumed) {
-    return sendSuccessPage({
-      reply: params.reply,
-      title: "Sign-in already confirmed",
-      message: "This sign-in request has already been confirmed in Sesori.",
-    });
+    return sendConfirmedPage({ reply: params.reply, clientType: session.clientType });
   }
 
   if (session.status === PendingAuthStatus.Denied) {
@@ -402,69 +390,43 @@ export async function handleProviderCallbackAction(params: {
     });
   }
 
-  return sendSuccessPage({
-    reply: params.reply,
-    title: "Sign-in confirmed",
-    message: "You're all set. Return to Sesori to finish signing in.",
-  });
+  return sendConfirmedPage({ reply: params.reply, clientType: completedSession.clientType });
 }
 
 function sendConfirmationPage(params: {
   reply: FastifyReply;
   providerName: OAuthProviderName;
   session: PendingAuthSession;
+  user: UserProfile;
   confirmationToken: string;
 }): FastifyReply {
   // Provider names are enum-bounded; encodeURIComponent is defense-in-depth so
   // a future contributor cannot accidentally introduce an open-action bug by
   // widening the enum to a user-influenced value.
   const formAction = `/auth/${encodeURIComponent(params.providerName)}/callback/confirm`;
+  // GitHub shares an address only when it is public, so the user name stands in.
+  const account = params.user.email ?? params.user.providerUsername;
+  const form = (button: { action: ConfirmationAction; className: string; label: string }) => `
+      <form method="POST" action="${escapeHtml(formAction)}">
+        <input type="hidden" name="state" value="${escapeHtml(params.session.state)}" />
+        <input type="hidden" name="confirmationToken" value="${escapeHtml(params.confirmationToken)}" />
+        <button class="${button.className}" type="submit" name="action" value="${button.action}">${button.label}</button>
+      </form>`;
   return params.reply
     .status(200)
     .header("Cache-Control", "no-store")
     .header("Content-Security-Policy", "frame-ancestors 'none'")
-    .type("text/html; charset=utf-8").send(`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Confirm Sesori sign-in</title>
-    <style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
-      .card { max-width: 480px; margin: 48px auto; background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 24px; }
-      .device { margin: 16px 0; padding: 16px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; }
-      .device-name { font-size: 20px; font-weight: 700; }
-      .device-meta { margin-top: 4px; color: #94a3b8; font-size: 14px; }
-      .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
-      button { border: 0; border-radius: 999px; padding: 12px 18px; font: inherit; cursor: pointer; }
-      .confirm { background: #22c55e; color: #052e16; }
-      .deny { background: #334155; color: #e2e8f0; }
-      p { line-height: 1.5; }
-    </style>
-  </head>
-  <body>
-    <main class="card">
-      <h1>Confirm Sesori sign-in</h1>
-      <p>You're signing in with ${escapeHtml(params.providerName)}. Only continue if you just started this sign-in from the device below.</p>
+    .type("text/html; charset=utf-8")
+    .send(
+      renderPage({
+        title: "One more step: confirm your Sesori sign-in",
+        body: `<h1>One more step</h1>
+      <p class="lead">You're not signed in yet. Press Confirm to finish.</p>
       ${renderRequestingDeviceHtml(params.session)}
-      <p>Sesori will finish sign-in only after you explicitly confirm here.</p>
-      <div class="actions">
-        <form method="POST" action="${escapeHtml(formAction)}">
-          <input type="hidden" name="state" value="${escapeHtml(params.session.state)}" />
-          <input type="hidden" name="confirmationToken" value="${escapeHtml(params.confirmationToken)}" />
-          <input type="hidden" name="action" value="confirm" />
-          <button class="confirm" type="submit">Confirm</button>
-        </form>
-        <form method="POST" action="${escapeHtml(formAction)}">
-          <input type="hidden" name="state" value="${escapeHtml(params.session.state)}" />
-          <input type="hidden" name="confirmationToken" value="${escapeHtml(params.confirmationToken)}" />
-          <input type="hidden" name="action" value="deny" />
-          <button class="deny" type="submit">Cancel</button>
-        </form>
-      </div>
-    </main>
-  </body>
-</html>`);
+      ${account ? `<p>Signing in as <strong>${escapeHtml(account)}</strong></p>` : ""}
+      <p>Only confirm if you just started this sign-in on the device above.</p>${form({ action: "confirm", className: "big", label: "Confirm" })}${form({ action: "deny", className: "small", label: "Cancel" })}`,
+      }),
+    );
 }
 
 /**
@@ -522,8 +484,39 @@ function describeClientType(clientType: OAuthClientType | undefined): string {
   }
 }
 
-function sendSuccessPage(params: { reply: FastifyReply; title: string; message: string }): FastifyReply {
-  return params.reply.status(200).type("text/html; charset=utf-8").send(renderMessagePage(params));
+/** Says where to go on. Only the phone apps can be opened from here; the link carries nothing about the sign-in. */
+function sendConfirmedPage(params: { reply: FastifyReply; clientType: OAuthClientType | undefined }): FastifyReply {
+  const openApp = '<a class="big" href="com.sesori.app:/signed-in">Open Sesori</a>';
+  const { message, link } = ((): { message: string; link: string } => {
+    switch (params.clientType) {
+      case OAuthClientType.AppIOS:
+      case OAuthClientType.AppAndroid:
+        return { message: "Go back to Sesori to continue.", link: openApp };
+      case OAuthClientType.AppMacOS:
+      case OAuthClientType.AppWindows:
+      case OAuthClientType.AppLinux:
+        return { message: "Go back to the Sesori app.", link: "" };
+      case OAuthClientType.Bridge:
+      case OAuthClientType.BridgeMacOS:
+      case OAuthClientType.BridgeWindows:
+      case OAuthClientType.BridgeLinux:
+        return { message: "Go back to your terminal.", link: "" };
+      case OAuthClientType.App:
+      case undefined:
+        return { message: "Go back to Sesori to continue.", link: "" };
+    }
+  })();
+  return params.reply
+    .status(200)
+    .type("text/html; charset=utf-8")
+    .send(
+      renderPage({
+        title: "Sign-in confirmed",
+        body: `<h1>Sign-in confirmed</h1>
+      <p class="lead">${message}</p>
+      ${link}`,
+      }),
+    );
 }
 
 function sendDeniedPage(params: { reply: FastifyReply; title: string; message: string }): FastifyReply {
@@ -543,22 +536,39 @@ function sendErrorPage(params: {
 }
 
 function renderMessagePage(params: { title: string; message: string }): string {
+  return renderPage({
+    title: escapeHtml(params.title),
+    body: `<h1>${escapeHtml(params.title)}</h1>
+      <p class="lead">${escapeHtml(params.message)}</p>`,
+  });
+}
+
+/** `title` and `body` are HTML: callers escape every value they put in. */
+function renderPage(params: { title: string; body: string }): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(params.title)}</title>
+    <title>${params.title}</title>
     <style>
       body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
-      .card { max-width: 480px; margin: 48px auto; background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 24px; }
-      p { line-height: 1.5; }
+      .card { max-width: 480px; margin: 48px auto; background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 24px; overflow-wrap: anywhere; }
+      h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+      p { margin: 12px 0 0; line-height: 1.5; }
+      .lead { font-size: 18px; }
+      .device { margin: 20px 0 0; padding: 16px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; }
+      .device-name { font-size: 20px; font-weight: 700; }
+      .device-meta { margin-top: 4px; color: #94a3b8; font-size: 14px; }
+      .big { display: block; box-sizing: border-box; width: 100%; margin-top: 24px; border: 0; border-radius: 999px; padding: 18px; background: #22c55e; color: #052e16; font: inherit; font-size: 20px; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+      .small { display: block; margin: 8px auto 0; border: 0; padding: 12px 18px; background: none; color: #94a3b8; font: inherit; font-size: 15px; cursor: pointer; }
+      .big:focus-visible, .small:focus-visible { outline: 3px solid #e2e8f0; outline-offset: 3px; }
+      @media (max-width: 480px) { body { padding: 16px; } .card { margin: 0 auto; padding: 20px; } }
     </style>
   </head>
   <body>
     <main class="card">
-      <h1>${escapeHtml(params.title)}</h1>
-      <p>${escapeHtml(params.message)}</p>
+      ${params.body}
     </main>
   </body>
 </html>`;

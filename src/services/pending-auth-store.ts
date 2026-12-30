@@ -80,6 +80,13 @@ export type PendingAuthSession = {
   device?: DeviceInfo;
 };
 
+/** What the confirmation page shows and submits. */
+export type PendingConfirmation = {
+  session: PendingAuthSession;
+  user: UserProfile;
+  confirmationToken: string;
+};
+
 type PendingAuthStoreEntry = {
   session: PendingAuthSessionRecord;
 };
@@ -239,7 +246,7 @@ export class PendingAuthStore {
     tokens: PendingAuthTokens;
     user: UserProfile;
     accountStatus: AccountStatus;
-  }): { session: PendingAuthSession; confirmationToken: string } | null {
+  }): PendingConfirmation | null {
     const entry = this.#getActiveEntry(params.tokenHash);
     if (!entry) {
       return null;
@@ -255,9 +262,9 @@ export class PendingAuthStore {
     }
 
     // The same return arriving twice keeps the page it already has.
-    const existingToken = this.findConfirmationToken({ tokenHash: params.tokenHash, code: params.code });
-    if (existingToken) {
-      return { session: this.#cloneSession(entry.session), confirmationToken: existingToken };
+    const existing = this.findConfirmation({ tokenHash: params.tokenHash, code: params.code });
+    if (existing) {
+      return existing;
     }
 
     const { stagedUser, stagedAccountStatus } = entry.session;
@@ -277,16 +284,24 @@ export class PendingAuthStore {
       accountStatus: undefined,
       errorMessage: undefined,
     });
-    return session ? { session, confirmationToken } : null;
+    return session ? { session, user: { ...params.user }, confirmationToken } : null;
   }
 
-  /** The value of the page already shown for this provider code, or null when the code is a new return. */
-  findConfirmationToken(params: { tokenHash: string; code: string }): string | null {
+  /** What the page already shown for this provider code needs, or null when the code is a new return. */
+  findConfirmation(params: { tokenHash: string; code: string }): PendingConfirmation | null {
     const session = this.#getActiveEntry(params.tokenHash)?.session;
-    if (!session?.confirmationToken || session.stagedCodeHash !== PendingAuthStore.hashToken(params.code)) {
+    if (
+      !session?.confirmationToken ||
+      !session.stagedUser ||
+      session.stagedCodeHash !== PendingAuthStore.hashToken(params.code)
+    ) {
       return null;
     }
-    return session.confirmationToken;
+    return {
+      session: this.#cloneSession(session),
+      user: { ...session.stagedUser },
+      confirmationToken: session.confirmationToken,
+    };
   }
 
   /** Whether the value comes from the confirmation page that is current for this sign-in. */

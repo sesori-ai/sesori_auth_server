@@ -14,11 +14,12 @@ class AccountPerCodeClient extends FakeOAuthClient {
     if (!params.code.includes(".")) {
       throw new Error("bad code");
     }
-    return { token: params.code.split(".")[0] };
+    return { token: params.code.slice(0, params.code.lastIndexOf(".")) };
   }
 
   protected override async resolveIdentity(tokens: OAuthTokens) {
-    return { providerUserId: tokens.token, providerUsername: tokens.token, email: null };
+    const email = tokens.token.includes("@") ? tokens.token : null;
+    return { providerUserId: tokens.token, providerUsername: tokens.token, email };
   }
 }
 
@@ -33,13 +34,13 @@ for (const provider of Object.values(OAuthProviderName)) {
 
     after(() => ctx.cleanup());
 
-    async function startSignIn() {
+    async function startSignIn(clientType = OAuthClientType.AppIOS) {
       const sessionToken = randomBytes(32).toString("hex");
       const init = await ctx.app.inject({
         method: "POST",
         url: `/auth/${provider}/init`,
         headers: { "x-sesori-session-token": sessionToken },
-        payload: { clientType: OAuthClientType.AppIOS },
+        payload: { clientType },
       });
       const { state } = init.json<{ state: string }>();
       const form = (fields: Record<string, string>) => new URLSearchParams({ state, ...fields }).toString();
@@ -126,6 +127,34 @@ for (const provider of Object.values(OAuthProviderName)) {
       const pages = await Promise.all([signIn.comeBack("maya.4"), signIn.comeBack("maya.4")]);
       assert.equal(pages[0].body, pages[1].body);
       assert.match((await signIn.press("confirm", readConfirmationToken(pages[0].body))).body, /Sign-in confirmed/);
+    });
+
+    it("names the account, and writes it as text", async () => {
+      const address = `maya+${provider}@example.com`;
+      assert.ok((await (await startSignIn()).comeBack(`${address}.1`)).body.includes(`<strong>${address}</strong>`));
+
+      const signIn = await startSignIn();
+      const page = await signIn.comeBack('<b>"maya".1');
+      assert.ok(page.body.includes("Signing in as <strong>&lt;b&gt;&quot;maya&quot;</strong>"));
+      assert.equal((await signIn.comeBack('<b>"maya".1')).body, page.body);
+    });
+
+    it("opens only the phone apps, and with a link that carries nothing", async () => {
+      const link = 'href="com.sesori.app:/signed-in"';
+      for (const [clientType, message, opens] of [
+        [OAuthClientType.AppIOS, "Go back to Sesori to continue.", true],
+        [OAuthClientType.AppAndroid, "Go back to Sesori to continue.", true],
+        [OAuthClientType.AppMacOS, "Go back to the Sesori app.", false],
+        [OAuthClientType.BridgeLinux, "Go back to your terminal.", false],
+        [OAuthClientType.App, "Go back to Sesori to continue.", false],
+      ] as const) {
+        const signIn = await startSignIn(clientType);
+        const token = readConfirmationToken((await signIn.comeBack("maya.5")).body);
+        const confirmed = await signIn.press("confirm", token);
+        assert.ok(confirmed.body.includes(message));
+        assert.equal(confirmed.body.includes(link), opens);
+        assert.equal((await signIn.press("confirm", token)).body, confirmed.body);
+      }
     });
   });
 }

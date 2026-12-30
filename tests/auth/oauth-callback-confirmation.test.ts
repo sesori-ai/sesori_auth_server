@@ -215,7 +215,7 @@ describe("OAuth callback confirmation flow", () => {
 
     assert.equal(res.statusCode, 200);
     assert.match(res.headers["content-type"] ?? "", /^text\/html/);
-    assert.match(res.body, /Confirm Sesori sign-in/);
+    assert.match(res.body, /One more step/);
     // Human-readable device name (HTML-escaped) + OS/type derived from clientType.
     assert.match(res.body, /Alex&#39;s MacBook Pro/);
     assert.match(res.body, /macOS desktop/);
@@ -246,7 +246,7 @@ describe("OAuth callback confirmation flow", () => {
     });
 
     assert.equal(res.statusCode, 200);
-    assert.match(res.body, /Confirm Sesori sign-in/);
+    assert.match(res.body, /One more step/);
     assert.match(res.body, /requesting to sign in/);
     assert.ok(!res.body.includes('class="code"'), "legacy code element must be gone");
   });
@@ -462,7 +462,7 @@ describe("OAuth callback confirmation flow", () => {
 
     assert.equal(res.statusCode, 200);
     assert.match(res.headers["content-type"] ?? "", /^text\/html/);
-    assert.match(res.body, /Confirm Sesori sign-in/);
+    assert.match(res.body, /One more step/);
     assert.match(res.body, /Alex&#39;s iPhone/);
     assert.match(res.body, /iPhone or iPad/);
     assert.match(res.body, /Confirm/);

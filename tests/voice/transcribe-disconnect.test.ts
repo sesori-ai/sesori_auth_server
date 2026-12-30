@@ -29,7 +29,7 @@ class SuccessfulTranscriptionClient implements AsyncTranscriptionClient {
   }
 }
 
-class AlreadyDisconnectedTranscriptionClient implements AsyncTranscriptionClient {
+class DisconnectedTranscriptionClient implements AsyncTranscriptionClient {
   readonly called: Promise<void>;
   #resolveCalled: () => void = () => {};
   signal: AbortSignal | null = null;
@@ -41,7 +41,12 @@ class AlreadyDisconnectedTranscriptionClient implements AsyncTranscriptionClient
   }
 
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
-    this.signal = request.signal ?? null;
+    const signal = request.signal ?? null;
+    this.signal = signal;
+    // The provider can be reached before the server has seen the socket close.
+    if (!signal?.aborted) {
+      await new Promise((resolve) => signal?.addEventListener("abort", resolve, { once: true }));
+    }
     this.#resolveCalled();
     throw new TranscriptionFailure(TranscriptionFailureReason.Cancelled);
   }
@@ -112,8 +117,8 @@ describe("POST /voice/transcribe client disconnect", () => {
     }
   });
 
-  it("passes an already-aborted signal to the transcription client when the caller disconnects after upload", async () => {
-    const transcriptionClient = new AlreadyDisconnectedTranscriptionClient();
+  it("aborts the transcription when the caller disconnects after upload", async () => {
+    const transcriptionClient = new DisconnectedTranscriptionClient();
     const ctx = await createTestApp({ asyncTranscriptionClient: transcriptionClient });
 
     try {
@@ -146,7 +151,7 @@ describe("POST /voice/transcribe client disconnect", () => {
         });
       });
 
-      await transcriptionClient.called;
+      await withDeadline(transcriptionClient.called, "The disconnect never reached the provider call");
       await requestClosed;
 
       assert.equal(transcriptionClient.signal?.aborted, true);
