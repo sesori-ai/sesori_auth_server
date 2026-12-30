@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { OAuthProviderName } from "../types/oauth.js";
 import {
   bridgeHostKeySchema,
   bridgeIdSchema,
@@ -12,6 +13,7 @@ import { devicePlatformSchema, deviceTokenKindSchema, notificationPermissionSche
 import { FeedbackIssue, FeedbackSource, feedbackPlatformSchema } from "./feedback.js";
 import { IssueReportSource, issueReportVersionsSchema } from "./issue-report.js";
 import { ServerFailureErrorType } from "./server-failure.js";
+import { SignInOrigin, SignInStep } from "./sign-in-step.js";
 import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js";
 import {
   ProductAnalyticsEventName,
@@ -244,6 +246,18 @@ export const serverFailureSchema = z.object({
 });
 
 export type ServerFailure = z.infer<typeof serverFailureSchema>;
+
+// One counter per day, step, provider and origin. Never add an account, address, device or time.
+export const signInStepDocumentSchema = z.object({
+  _id: z.uuid(),
+  day: z.date(), // UTC midnight
+  step: z.enum(SignInStep),
+  provider: z.enum(OAuthProviderName),
+  origin: z.enum(SignInOrigin),
+  count: z.number().int(),
+});
+
+export type SignInStepDocument = z.infer<typeof signInStepDocumentSchema>;
 
 // One document per accepted issue report. The description and excerpt may hold
 // pasted code or secrets, so they are never logged and are deleted with the

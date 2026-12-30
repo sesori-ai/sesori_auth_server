@@ -36,12 +36,14 @@ import { z } from "zod";
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import type { OAuthClient } from "../../clients/auth/oauth-client.js";
 import { OAuthClientType } from "../../models/api.js";
+import { SignInStep } from "../../models/sign-in-step.js";
 import type { AuthService } from "../../services/auth-service.js";
 import {
   PendingAuthStatus,
   type PendingAuthSession,
   type PendingAuthStore,
 } from "../../services/pending-auth-store.js";
+import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import { OAuthProviderName } from "../../types/oauth.js";
 
 const pendingStateSchema = z.string().regex(/^[a-f0-9]{64}$/i, "Invalid pending auth state");
@@ -75,6 +77,7 @@ type ProviderCallbackDeps<TClient extends OAuthClient> = {
   providerClient: TClient;
   authService: AuthService;
   pendingAuthStore: PendingAuthStore;
+  signInStepService: SignInStepService;
   clientId: string;
   clientSecret?: string;
   callbackRedirectUri: string;
@@ -204,6 +207,12 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       });
     }
 
+    params.deps.signInStepService.record({
+      step: SignInStep.ConfirmPageShown,
+      provider: stagedSession.provider,
+      clientType: stagedSession.clientType,
+    });
+
     return sendConfirmationPage({
       reply: params.reply,
       providerName: params.deps.providerName,
@@ -271,6 +280,7 @@ export async function handleProviderCallbackAction(params: {
   request: FastifyRequest;
   reply: FastifyReply;
   pendingAuthStore: PendingAuthStore;
+  signInStepService: SignInStepService;
 }): Promise<FastifyReply> {
   // Body-only parse: this route is POST and any state-changing query params
   // would be a security smell. The Fastify form-body parser is scoped to this
@@ -357,6 +367,12 @@ export async function handleProviderCallbackAction(params: {
       message: "This sign-in request is not ready for confirmation yet. Return to Sesori and try again.",
     });
   }
+
+  params.signInStepService.record({
+    step: SignInStep.Confirmed,
+    provider: completedSession.provider,
+    clientType: completedSession.clientType,
+  });
 
   return sendSuccessPage({
     reply: params.reply,
@@ -540,7 +556,11 @@ function truncateForDisplay(value: string, maxLength: number): string {
  */
 export async function registerProviderConfirmRoute(
   fastify: FastifyInstance,
-  options: { providerName: OAuthProviderName; pendingAuthStore: PendingAuthStore },
+  options: {
+    providerName: OAuthProviderName;
+    pendingAuthStore: PendingAuthStore;
+    signInStepService: SignInStepService;
+  },
 ): Promise<void> {
   const plugin: FastifyPluginAsync = async (scope) => {
     scope.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
@@ -561,6 +581,7 @@ export async function registerProviderConfirmRoute(
         request,
         reply,
         pendingAuthStore: options.pendingAuthStore,
+        signInStepService: options.signInStepService,
       });
     });
   };

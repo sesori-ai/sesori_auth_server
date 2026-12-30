@@ -342,6 +342,7 @@ link from the account to its GitHub issues, so delete them last:
 | Method | Path                    | Auth   | Description |
 | ------ | ----------------------- | ------ | ----------- |
 | `GET`  | `/auth/server-failures` | Bearer | `{ "failures": [{ "day", "route", "status", "errorType", "count" }] }`, newest day first. `403` unless the account is in `SERVER_FAILURES_READER_USER_IDS` |
+| `GET`  | `/auth/sign-in-steps` | Bearer | `{ "steps": [{ "day", "step", "provider", "origin", "count" }] }`, newest day first. Same readers as `/auth/server-failures` |
 
 Every answer of 500 or above adds one to a counter per UTC day, route template, status and error type in the
 `serverFailures` collection. Nothing else is stored: no account, address, text or message. `errorType` is the name of

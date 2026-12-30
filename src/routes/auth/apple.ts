@@ -9,6 +9,7 @@ import type { StateStore } from "../../lib/state-store.js";
 import type { OAuthInitQuery, OAuthInitReply, OAuthPendingInitReply } from "../../models/api.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
+import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
   createOAuthPendingInitReply,
   createPendingOAuthInit,
@@ -46,10 +47,11 @@ export type AppleRouteOptions = {
   stateStore: StateStore;
   appleClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
+  signInStepService: SignInStepService;
 };
 
 export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, appleClient, pendingAuthStore } = opts;
+  const { config, authService, stateStore, appleClient, pendingAuthStore, signInStepService } = opts;
 
   // Apple uses response_mode=form_post, so the callback arrives as POST
   // with application/x-www-form-urlencoded body instead of query params.
@@ -187,6 +189,7 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
         providerClient: appleClient,
         authService,
         pendingAuthStore,
+        signInStepService,
         clientId: config.APPLE_CLIENT_ID,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Apple),
       },
@@ -198,6 +201,7 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
       request,
       reply,
       pendingAuthStore,
+      signInStepService,
     });
   });
 };

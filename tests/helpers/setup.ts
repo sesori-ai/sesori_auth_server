@@ -38,8 +38,10 @@ import { InstallScriptService } from "../../src/services/install-script-service.
 import { LegalDocumentService } from "../../src/services/legal-document-service.js";
 import { TokenService } from "../../src/services/token-service.js";
 import { VoiceService } from "../../src/services/voice-service.js";
+import { SignInStepRepository } from "../../src/repositories/sign-in-step-repo.js";
 import { ServerFailureRepository } from "../../src/repositories/server-failure-repo.js";
 import { BackgroundTask } from "../../src/models/server-failure.js";
+import { SignInStepService } from "../../src/services/sign-in-step-service.js";
 import { ServerFailureService } from "../../src/services/server-failure-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
 import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
@@ -88,6 +90,7 @@ export type TestContext = {
   pendingAuthStore: PendingAuthStore;
   appClientPresenceService: AppClientPresenceService;
   serverFailureService: ServerFailureService;
+  signInStepService: SignInStepService;
   cleanup: () => Promise<void>;
   createUser: (opts?: {
     provider?: string;
@@ -254,6 +257,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const serverFailureService =
     overrides?.serverFailureService ??
     new ServerFailureService({ serverFailureRepo: new ServerFailureRepository(dbAccessor) });
+  const signInStepService = new SignInStepService({ signInStepRepo: new SignInStepRepository(dbAccessor) });
   const issueReportService = new IssueReportService({
     issueReportRepo: new IssueReportRepository(dbAccessor),
     github: overrides?.issueReportGithub ?? new FakeGithubIssues(),
@@ -334,6 +338,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     deviceKeyService,
     issueReportService,
     serverFailureService,
+    signInStepService,
     notificationService,
     activationService,
     stateStore,
@@ -451,6 +456,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     await bridgeStateTracker.dispose();
     await app.close();
     await serverFailureService.drain();
+    await signInStepService.drain();
     await dbAccessor.getDb(MongoDbDatabase.Auth).dropDatabase();
     await dbConnector.close();
     if (mongoServer) {
@@ -465,6 +471,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     pendingAuthStore,
     appClientPresenceService,
     serverFailureService,
+    signInStepService,
     cleanup,
     createUser,
     createExpiredRefreshToken,

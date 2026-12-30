@@ -15,6 +15,7 @@ import type {
 } from "../../models/api.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
+import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
   createOAuthPendingInitReply,
   createPendingOAuthInit,
@@ -43,10 +44,11 @@ export type GithubRouteOptions = {
   stateStore: StateStore;
   githubClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
+  signInStepService: SignInStepService;
 };
 
 export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, githubClient, pendingAuthStore } = opts;
+  const { config, authService, stateStore, githubClient, pendingAuthStore, signInStepService } = opts;
 
   fastify.get<{ Querystring: OAuthInitQuery; Reply: OAuthInitReply }>("/auth/github", async (request) => {
     const queryResult = githubInitQuerySchema.safeParse(request.query);
@@ -139,6 +141,7 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
         providerClient: githubClient,
         authService,
         pendingAuthStore,
+        signInStepService,
         clientId: config.GITHUB_CLIENT_ID,
         clientSecret: config.GITHUB_CLIENT_SECRET,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Github),
@@ -149,5 +152,6 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
   await registerProviderConfirmRoute(fastify, {
     providerName: OAuthProviderName.Github,
     pendingAuthStore,
+    signInStepService,
   });
 };
