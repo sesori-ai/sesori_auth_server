@@ -22,7 +22,9 @@
  *    confirmation HTML.
  *  - `handleProviderCallbackAction`: POST handler invoked when the user
  *    submits the confirmation HTML <form> (confirm / deny). Promotes the
- *    staged session to `complete` (or transitions to `denied`).
+ *    staged session to `complete` (or transitions to `denied`). The form
+ *    carries the one-time value of the page it was shown on; both buttons
+ *    need it.
  *
  * Untrusted inputs handled here:
  *  - `state` and `error_description` come from the OAuth provider URL. State
@@ -68,6 +70,7 @@ const oauthCallbackQuerySchema = z
 const callbackActionBodySchema = z.object({
   state: z.string().min(1),
   action: z.enum(["confirm", "deny"]),
+  confirmationToken: z.string().min(1),
 });
 
 const MAX_REFLECTED_ERROR_LENGTH = 200;
@@ -129,8 +132,6 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
   }
 
   switch (session.status) {
-    case PendingAuthStatus.AwaitingConfirmation:
-      return sendConfirmationPage({ reply: params.reply, providerName: params.deps.providerName, session });
     case PendingAuthStatus.Complete:
     case PendingAuthStatus.Consumed:
       return sendSuccessPage({
@@ -159,6 +160,7 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
         message: session.errorMessage ?? "This sign-in request could not be completed.",
       });
     case PendingAuthStatus.Pending:
+    case PendingAuthStatus.AwaitingConfirmation:
       break;
   }
 
@@ -172,6 +174,17 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       statusCode: 400,
       title: "Invalid sign-in callback",
       message: "The provider callback was missing the authorization code.",
+    });
+  }
+
+  // A reload repeats the same code and gets its page again. Any other code goes through the provider first.
+  const shownToken = params.deps.pendingAuthStore.findConfirmationToken({ tokenHash: session.tokenHash, code });
+  if (shownToken) {
+    return sendConfirmationPage({
+      reply: params.reply,
+      providerName: params.deps.providerName,
+      session,
+      confirmationToken: shownToken,
     });
   }
 
@@ -191,8 +204,9 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
     // The provider's return can arrive twice at once; only the first one to get here shows the page for the first time.
     const isFirstReturn =
       params.deps.pendingAuthStore.getSessionByTokenHash(session.tokenHash)?.status === PendingAuthStatus.Pending;
-    const stagedSession = params.deps.pendingAuthStore.stageCompletion({
+    const staged = params.deps.pendingAuthStore.stageCompletion({
       tokenHash: session.tokenHash,
+      code,
       tokens: {
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,
@@ -201,7 +215,7 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       accountStatus: result.accountStatus,
     });
 
-    if (!stagedSession) {
+    if (!staged) {
       return sendErrorPage({
         reply: params.reply,
         statusCode: 410,
@@ -213,8 +227,8 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
     if (isFirstReturn) {
       params.deps.signInStepService.record({
         step: SignInStep.ConfirmPageShown,
-        provider: stagedSession.provider,
-        clientType: stagedSession.clientType,
+        provider: staged.session.provider,
+        clientType: staged.session.clientType,
         account: result.accountStatus,
       });
     }
@@ -222,17 +236,24 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
     return sendConfirmationPage({
       reply: params.reply,
       providerName: params.deps.providerName,
-      session: stagedSession,
+      session: staged.session,
+      confirmationToken: staged.confirmationToken,
     });
   } catch (err) {
     params.request.log.warn(
       { err, provider: params.deps.providerName, tokenHash: session.tokenHash },
       "oauth_exchange_failed",
     );
-    params.deps.pendingAuthStore.failSession({
-      tokenHash: session.tokenHash,
-      errorMessage: "oauth_exchange_failed",
-    });
+    // A return that fails leaves the page of an earlier, good one usable.
+    if (
+      params.deps.pendingAuthStore.getSessionByTokenHash(session.tokenHash)?.status !==
+      PendingAuthStatus.AwaitingConfirmation
+    ) {
+      params.deps.pendingAuthStore.failSession({
+        tokenHash: session.tokenHash,
+        errorMessage: "oauth_exchange_failed",
+      });
+    }
     return sendErrorPage({
       reply: params.reply,
       statusCode: 502,
@@ -323,22 +344,6 @@ export async function handleProviderCallbackAction(params: {
     });
   }
 
-  if (bodyResult.data.action === "deny") {
-    if (session.status === PendingAuthStatus.Complete || session.status === PendingAuthStatus.Consumed) {
-      return sendSuccessPage({
-        reply: params.reply,
-        title: "Sign-in already confirmed",
-        message: "This sign-in request has already been confirmed in Sesori.",
-      });
-    }
-    params.pendingAuthStore.denySession(session.tokenHash);
-    return sendDeniedPage({
-      reply: params.reply,
-      title: "Sign-in cancelled",
-      message: "This sign-in request was cancelled. Return to Sesori and try again when you're ready.",
-    });
-  }
-
   if (session.status === PendingAuthStatus.Complete || session.status === PendingAuthStatus.Consumed) {
     return sendSuccessPage({
       reply: params.reply,
@@ -364,13 +369,27 @@ export async function handleProviderCallbackAction(params: {
     });
   }
 
-  const completedSession = params.pendingAuthStore.confirmSession(session.tokenHash);
+  const isCurrentPage = params.pendingAuthStore.isCurrentConfirmation({
+    tokenHash: session.tokenHash,
+    confirmationToken: bodyResult.data.confirmationToken,
+  });
+
+  if (isCurrentPage && bodyResult.data.action === "deny") {
+    params.pendingAuthStore.denySession(session.tokenHash);
+    return sendDeniedPage({
+      reply: params.reply,
+      title: "Sign-in cancelled",
+      message: "This sign-in request was cancelled. Return to Sesori and try again when you're ready.",
+    });
+  }
+
+  const completedSession = isCurrentPage ? params.pendingAuthStore.confirmSession(session.tokenHash) : null;
   if (!completedSession) {
     return sendErrorPage({
       reply: params.reply,
       statusCode: 400,
-      title: "Sign-in not ready",
-      message: "This sign-in request is not ready for confirmation yet. Return to Sesori and try again.",
+      title: "This page is out of date",
+      message: "Use the newest Sesori sign-in page in your browser, or return to Sesori and start again.",
     });
   }
 
@@ -394,12 +413,17 @@ function sendConfirmationPage(params: {
   reply: FastifyReply;
   providerName: OAuthProviderName;
   session: PendingAuthSession;
+  confirmationToken: string;
 }): FastifyReply {
   // Provider names are enum-bounded; encodeURIComponent is defense-in-depth so
   // a future contributor cannot accidentally introduce an open-action bug by
   // widening the enum to a user-influenced value.
   const formAction = `/auth/${encodeURIComponent(params.providerName)}/callback/confirm`;
-  return params.reply.status(200).type("text/html; charset=utf-8").send(`<!doctype html>
+  return params.reply
+    .status(200)
+    .header("Cache-Control", "no-store")
+    .header("Content-Security-Policy", "frame-ancestors 'none'")
+    .type("text/html; charset=utf-8").send(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -427,11 +451,13 @@ function sendConfirmationPage(params: {
       <div class="actions">
         <form method="POST" action="${escapeHtml(formAction)}">
           <input type="hidden" name="state" value="${escapeHtml(params.session.state)}" />
+          <input type="hidden" name="confirmationToken" value="${escapeHtml(params.confirmationToken)}" />
           <input type="hidden" name="action" value="confirm" />
           <button class="confirm" type="submit">Confirm</button>
         </form>
         <form method="POST" action="${escapeHtml(formAction)}">
           <input type="hidden" name="state" value="${escapeHtml(params.session.state)}" />
+          <input type="hidden" name="confirmationToken" value="${escapeHtml(params.confirmationToken)}" />
           <input type="hidden" name="action" value="deny" />
           <button class="deny" type="submit">Cancel</button>
         </form>
