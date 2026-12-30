@@ -130,6 +130,38 @@ describe("/issue-reports routes", () => {
     }
   });
 
+  it("keeps a typed address with the report, out of the issue and the log, and only while contact is allowed", async () => {
+    const user = await ctx.createUser();
+    const contactEmail = "maya.orders@example.com";
+    const calls = github.calls.length;
+    const logs = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {})];
+    const output = mock.method(process.stdout, "write", () => true);
+    try {
+      github.failWith = new Error("GITHUB_ISSUE_CREATE_FAILED status=502");
+      assert.equal((await postReport(user.accessToken, { ...VALID_BODY, contactEmail })).statusCode, 201);
+      github.failWith = null;
+      for (const contactAllowed of [true, false]) {
+        const body = { ...VALID_BODY, submissionId: randomUUID(), contactAllowed, contactEmail };
+        assert.equal((await postReport(user.accessToken, body)).statusCode, 201);
+      }
+    } finally {
+      github.failWith = null;
+      output.mock.restore();
+      logs.forEach((log) => log.mock.restore());
+    }
+
+    const stored = await reportsOf(user.userId);
+    assert.equal(stored.length, 3);
+    for (const document of stored) {
+      assert.equal(document.contactEmail, document.contactAllowed ? contactEmail : undefined);
+    }
+    const issues = JSON.stringify(github.calls.slice(calls));
+    const logged = JSON.stringify([...logs, output].flatMap((log) => log.mock.calls.map((call) => call.arguments)));
+    assert.ok(issues.includes("Contact allowed"));
+    assert.equal(issues.includes(contactEmail), false);
+    assert.equal(logged.includes(contactEmail), false);
+  });
+
   it("omits versions and excerpt when not attached", async () => {
     const user = await ctx.createUser();
     const { versions: _versions, excerpt: _excerpt, ...bare } = VALID_BODY;
@@ -157,6 +189,7 @@ describe("/issue-reports routes", () => {
       { ...VALID_BODY, source: "automatic" },
       { ...VALID_BODY, platform: "web" },
       { ...VALID_BODY, contactAllowed: "yes" },
+      { ...VALID_BODY, contactEmail: "maya" },
       { ...VALID_BODY, versions: { appVersion: "2.0.1" } },
       { ...VALID_BODY, excerpt: "x".repeat(16_001) },
     ];

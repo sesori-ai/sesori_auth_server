@@ -303,17 +303,20 @@ to a private GitHub repository for triage.
 
 `submissionId` (1–100), `title` (1–200) and `description` (1–8000) are trimmed. `source` is `settings` or `agent`;
 `platform` is `ios`, `android`, `macos`, `windows` or `linux`. `versions` and `excerpt` (1–16000, not trimmed) are
-present only when the user attached them; inside `versions`, `appVersion` and `os` are required. A resend with a
-`submissionId` this account already used is acknowledged as a duplicate with no new document or issue (unique index
-on `{ userId, submissionId }`). Limited to **10 reports per hour per account**, like `/feedback`.
+present only when the user attached them; inside `versions`, `appVersion` and `os` are required. `contactEmail`
+(optional, an email address) is what a user without an account address typed; it is stored only when `contactAllowed`
+is true. A resend with a `submissionId` this account already used is acknowledged as a duplicate with no new document
+or issue (unique index on `{ userId, submissionId }`). Limited to **10 reports per hour per account**, like
+`/feedback`.
 
 After the insert, the server opens an issue in `ISSUE_REPORTS_GITHUB_REPO` as a dedicated GitHub App
 (`ISSUE_REPORTS_GITHUB_APP_ID`, `ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY`, `ISSUE_REPORTS_GITHUB_INSTALLATION_ID`; all
-required) with labels `needs-triage`, `source:<source>`, `platform:<platform>`. The issue carries the report id and
-the submitted fields, never the account id or email. A failed mirror leaves the report with `githubIssueNumber: null`
-for the sweep, which runs at server start and then every 10 minutes. The request and the sweep share one
-lease (`mirrorClaimedUntil`), so two instances never open the same issue. If GitHub creates the issue but storing its
-number fails, a later sweep opens a second one; that is accepted. The description and excerpt are never logged.
+required) with labels `needs-triage`, `source:<source>`, `platform:<platform>`. The issue carries the report id and the
+submitted fields, never the account id, the account's email or `contactEmail`. A failed mirror leaves the report with
+`githubIssueNumber: null` for the sweep, which runs at server start and then every 10 minutes. The request and the sweep
+share one lease (`mirrorClaimedUntil`), so two instances never open the same issue. If GitHub creates the issue but
+storing its number fails, a later sweep opens a second one; that is accepted. The description, excerpt and
+`contactEmail` are never logged.
 
 An account-deletion request must also delete the user's reports, in this order. The MongoDB documents are the only
 link from the account to its GitHub issues, so delete them last:

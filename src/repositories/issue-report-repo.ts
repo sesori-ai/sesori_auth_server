@@ -2,15 +2,15 @@ import { Collection, MongoServerError, ObjectId } from "mongodb";
 import { MongoDbAccessor } from "../db/mongo-db-accessor.js";
 import { InternalServerError } from "../lib/errors.js";
 import type { IssueReport } from "../models/documents.js";
-import type { SubmitIssueReportBody } from "../models/issue-report.js";
+import type { MirroredIssueReport, SubmitIssueReportBody } from "../models/issue-report.js";
 import { MongoDbDatabase, AuthDbCollection } from "../types/mongo.js";
 
 const DUPLICATE_KEY_ERROR_CODE = 11000;
 // A released lease: any sweep may take the report.
 const RELEASED_LEASE = new Date(0);
 
-// What a mirror attempt needs: the report id and the submitted fields. Never the account.
-export type MirrorableIssueReport = { id: string; report: SubmitIssueReportBody };
+// What a mirror attempt needs: the report id and the submitted fields. Never the account or a typed address.
+export type MirrorableIssueReport = { id: string; report: MirroredIssueReport };
 
 export class IssueReportRepository {
   readonly #collection: Collection<IssueReport>;
@@ -33,11 +33,13 @@ export class IssueReportRepository {
       throw new InternalServerError({ debugMessage: "Invalid issue report userId" });
     }
 
-    const { versions, excerpt, ...rest } = args.report;
+    const { contactEmail, ...report } = args.report;
+    const { versions, excerpt, ...rest } = report;
     const document: IssueReport = {
       _id: new ObjectId(),
       userId: new ObjectId(args.userId),
       ...rest,
+      ...(contactEmail === undefined || !report.contactAllowed ? {} : { contactEmail }),
       ...(versions === undefined ? {} : { versions }),
       ...(excerpt === undefined ? {} : { excerpt }),
       createdAt: args.now,
@@ -54,7 +56,7 @@ export class IssueReportRepository {
       throw error;
     }
 
-    return { id: document._id.toHexString(), report: args.report };
+    return { id: document._id.toHexString(), report };
   }
 
   /** Atomically takes the oldest unmirrored report whose lease has expired. */
