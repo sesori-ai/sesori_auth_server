@@ -22,6 +22,7 @@ import type { AccountStatus } from "../types/account.js";
 import {
   productAnalyticsExpectedRevisionSchema,
   productAnalyticsOperationIdSchema,
+  productAnalyticsPreferenceAgeSchema,
   productAnalyticsPreferenceRevisionSchema,
   productAnalyticsPreferenceSchema,
   productAnalyticsUserKeySchema,
@@ -201,6 +202,11 @@ export const productAnalyticsPreferenceReplySchema = z
   })
   .strict();
 export type ProductAnalyticsPreferenceReply = z.infer<typeof productAnalyticsPreferenceReplySchema>;
+
+export const currentProductAnalyticsPreferenceReplySchema = productAnalyticsPreferenceReplySchema.extend({
+  preferenceAge: productAnalyticsPreferenceAgeSchema,
+});
+export type CurrentProductAnalyticsPreferenceReply = z.infer<typeof currentProductAnalyticsPreferenceReplySchema>;
 
 export const updateProductAnalyticsPreferenceBodySchema = z
   .object({

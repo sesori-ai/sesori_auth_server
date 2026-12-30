@@ -9,6 +9,19 @@ export const productAnalyticsPreferenceSchema = z.enum(ProductAnalyticsPreferenc
 
 export const productAnalyticsPreferenceRevisionSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
+export enum ProductAnalyticsPreferenceAgeKind {
+  Unlimited = "unlimited",
+  SinceChange = "since_change",
+}
+
+export const productAnalyticsPreferenceAgeSchema = z.union([
+  z.strictObject({ kind: z.literal(ProductAnalyticsPreferenceAgeKind.Unlimited) }),
+  z.strictObject({
+    kind: z.literal(ProductAnalyticsPreferenceAgeKind.SinceChange),
+    milliseconds: z.number().int().nonnegative(),
+  }),
+]);
+
 export const productAnalyticsExpectedRevisionSchema = z
   .number()
   .int()
