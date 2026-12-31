@@ -12,6 +12,7 @@ import {
   RealtimeAudioEncoding,
   RealtimeTranscriptionFailure,
   RealtimeTranscriptionFailureReason,
+  SPEECH_PRODUCT_NAMES,
   SonioxRegion,
 } from "../../src/types/transcription.js";
 
@@ -157,6 +158,7 @@ describe("SonioxRealtimeClient", () => {
       enable_speaker_diarization: false,
       context: {
         general: [{ key: "topic", value: "Dictating instructions to an AI assistant" }],
+        terms: [...SPEECH_PRODUCT_NAMES],
       },
     });
     assert.equal(isSessionOptions(session.options), true);

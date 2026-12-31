@@ -3,6 +3,7 @@ import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/ch
 import { parseBuffer } from "music-metadata";
 import type { AsyncTranscriptionClient } from "./async-transcription-client.js";
 import {
+  SPEECH_PRODUCT_NAMES,
   TranscriptionFailure,
   TranscriptionFailureReason,
   toProviderRequestId,
@@ -41,6 +42,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
             file,
             model: this.#model,
             languages: request.languages,
+            keywords: [...SPEECH_PRODUCT_NAMES],
             response_format: "json",
           },
           { signal: request.signal },

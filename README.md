@@ -756,6 +756,12 @@ The words stored before the removal were deleted on 28 December 2026. The
 `glossaryEntries` collection is empty; the server neither reads nor writes it,
 so an account deletion has nothing to remove there.
 
+## Product names for speech recognition
+
+Every transcription, live or after recording, sends the provider the same fixed list of names: Sesori, VESPR and the AI
+tools Sesori runs (`SPEECH_PRODUCT_NAMES` in `src/types/transcription.ts`). Soniox gets them as context `terms`, OpenAI
+as `keywords`. The list never holds anything from users and is not stored.
+
 ## Async transcription providers
 
 `POST /voice/transcribe` runs on exactly one provider, chosen at startup by

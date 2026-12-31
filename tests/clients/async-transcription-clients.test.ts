@@ -1,7 +1,11 @@
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { SonioxTranscriptionClient, type SonioxAsyncSdk } from "../../src/clients/soniox-transcription-client.js";
-import { TranscriptionFailure, TranscriptionFailureReason } from "../../src/types/transcription.js";
+import {
+  SPEECH_PRODUCT_NAMES,
+  TranscriptionFailure,
+  TranscriptionFailureReason,
+} from "../../src/types/transcription.js";
 
 type Call = { name: string; id?: string };
 
@@ -151,7 +155,10 @@ describe("SonioxTranscriptionClient", () => {
     const general = [{ key: "topic", value: "Dictating instructions to an AI assistant" }];
 
     await createClient(sdk).transcribe(request());
-    assert.partialDeepStrictEqual(captured, { context: { general }, language_hints: ["en", "ro"] });
+    assert.partialDeepStrictEqual(captured, {
+      context: { general, terms: [...SPEECH_PRODUCT_NAMES] },
+      language_hints: ["en", "ro"],
+    });
   });
 
   it("cleans up provider resources even when the transcript fetch fails", async () => {

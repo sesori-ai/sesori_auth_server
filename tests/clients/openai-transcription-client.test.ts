@@ -3,7 +3,11 @@ import { inspect } from "node:util";
 import { describe, it } from "node:test";
 import { Transcriptions } from "openai/resources/audio/transcriptions";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
-import { TranscriptionFailure, TranscriptionFailureReason } from "../../src/types/transcription.js";
+import {
+  SPEECH_PRODUCT_NAMES,
+  TranscriptionFailure,
+  TranscriptionFailureReason,
+} from "../../src/types/transcription.js";
 
 type RequestOverrides = {
   readonly audio?: Buffer;
@@ -93,7 +97,7 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     assert.equal(captured?.prompt, undefined);
   });
 
-  it("sends only what gpt-transcribe takes: a list of languages and a JSON answer", async (t) => {
+  it("sends only what gpt-transcribe takes: languages, product names and a JSON answer", async (t) => {
     let captured: Record<string, unknown> = {};
     t.mock.method(Transcriptions.prototype, "create", async (body: Record<string, unknown>) => {
       captured = body;
@@ -104,8 +108,20 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
 
     const { file, ...rest } = captured;
     assert.ok(file);
-    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en", "ro"], response_format: "json" });
+    assert.deepEqual(rest, {
+      model: "gpt-transcribe",
+      languages: ["en", "ro"],
+      keywords: [...SPEECH_PRODUCT_NAMES],
+      response_format: "json",
+    });
     assert.equal(result.text, "ok");
+  });
+
+  it("keeps the product names within what OpenAI accepts", () => {
+    assert.ok(SPEECH_PRODUCT_NAMES.includes("Sesori") && SPEECH_PRODUCT_NAMES.includes("VESPR"));
+    for (const name of SPEECH_PRODUCT_NAMES) {
+      assert.doesNotMatch(name, /[<>\r\n]/);
+    }
   });
 
   it("maps caller cancellation to cancelled", async (t) => {
