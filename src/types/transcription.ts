@@ -168,7 +168,6 @@ export const SPEECH_PRODUCT_NAMES: readonly string[] = [
   "GitHub Copilot",
   "Antigravity",
   "Hermes Agent",
-  "Pi",
   "Oh My Pi",
   "DeepSeek",
   "Grok Build",
