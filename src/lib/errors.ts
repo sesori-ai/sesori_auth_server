@@ -207,3 +207,40 @@ export class TranscriptionConfigurationError extends ApiError {
 export function safeErrorType(input: { error: unknown }): string {
   return input.error instanceof Error ? input.error.name : "UnknownError";
 }
+
+export type SafeErrorDetails = { errorType: string; code?: string | number; frames: string[] };
+
+/**
+ * What a log line may say about an error: its type, code and stack frames. Never its message or other fields, because
+ * a database error, for example, quotes the key it failed on there.
+ */
+export function safeErrorDetails(input: { error: unknown }): SafeErrorDetails {
+  const { error } = input;
+  if (!(error instanceof Error)) {
+    return { errorType: safeErrorType({ error }), frames: [] };
+  }
+
+  // The OpenAI SDK's errors, for one, leave `name` at "Error"; only their class tells a rate limit from an outage.
+  const errorType = error.name === "Error" ? error.constructor.name : error.name;
+  const code = "code" in error ? error.code : undefined;
+  return {
+    errorType,
+    ...(typeof code === "string" || typeof code === "number" ? { code } : {}),
+    frames: stackFrames({ error }),
+  };
+}
+
+/** The stack without the message it starts with. A message changed since can't be cut out, so then there are none. */
+function stackFrames(input: { error: Error }): string[] {
+  const { stack, message } = input.error;
+  const messageStart = stack?.indexOf(message) ?? -1;
+  if (stack === undefined || messageStart === -1) {
+    return [];
+  }
+
+  return stack
+    .slice(messageStart + message.length)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("at "));
+}

@@ -1,5 +1,5 @@
 import { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { BadRequestError, NotFoundError, UnauthenticatedError } from "../lib/errors.js";
+import { BadRequestError, NotFoundError, UnauthenticatedError, safeErrorDetails } from "../lib/errors.js";
 import {
   registerBridgeBodySchema,
   renameBridgeBodySchema,
@@ -42,7 +42,7 @@ export const bridgeRoutes: FastifyPluginAsync<BridgeRouteOptions> = async (fasti
       try {
         await activationService.recordBridgeSetup(userId, new Date(bridge.addedAt));
       } catch (error) {
-        console.warn("[ActivationService] Failed to record bridge setup", { error });
+        console.warn("[ActivationService] Failed to record bridge setup", { ...safeErrorDetails({ error }) });
       }
       reply.status(created ? 201 : 200);
       return bridge;

@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { DevicePlatform, DeviceTokenKind, NotificationPermission } from "../../src/models/device.js";
@@ -188,6 +189,7 @@ describe("Notification routes", () => {
     assert.equal(res.statusCode, 200);
     assert.equal(recordMock.mock.callCount(), 1);
     assert.equal(warnMock.mock.callCount(), 1);
+    assert.doesNotMatch(inspect(warnMock.mock.calls[0]?.arguments), /activation unavailable/);
     assert.equal((await deviceTokenRepo.findByUserId(user.userId)).length, 1);
   });
 

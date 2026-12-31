@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { safeErrorDetails } from "../lib/errors.js";
 import type { Messaging, Message } from "firebase-admin/messaging";
 import { DeviceTokenKind, NotificationPermission } from "../models/device.js";
 import {
@@ -154,7 +155,10 @@ export class NotificationService {
     try {
       settingsByDevice = await this.#settingsResolver.resolveNotificationsByDevice(userId);
     } catch (error) {
-      console.warn("Failed to read notification settings", { category: payload.category, error });
+      console.warn("Failed to read notification settings", {
+        category: payload.category,
+        ...safeErrorDetails({ error }),
+      });
       return SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category) ? null : tokens;
     }
 

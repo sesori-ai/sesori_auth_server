@@ -5,7 +5,7 @@ import websocket from "@fastify/websocket";
 import type { OAuthClient } from "./clients/auth/oauth-client.js";
 import type { Config } from "./config.js";
 import { createClientIpResolver, isLoopbackSocket } from "./lib/client-ip.js";
-import { ApiError, safeErrorType } from "./lib/errors.js";
+import { ApiError, safeErrorDetails, safeErrorType } from "./lib/errors.js";
 import type { StateStore } from "./lib/state-store.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { createRealtimeUpgradeRateLimit } from "./middleware/realtime-upgrade-rate-limit.js";
@@ -174,7 +174,13 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
             `${error.debugMessage ?? error.message}${describeRejectionCause({ cause: error.nestedError })}`,
         );
       } else if (hasDetail) {
-        console.error(`[${error.name}] ${error.debugMessage ?? error.message}`, error.nestedError ?? "");
+        // Anything but an Error here is a summary our own code wrote for this line, such as validation issues.
+        console.error(
+          `[${error.name}] ${error.debugMessage ?? error.message}`,
+          error.nestedError instanceof Error
+            ? safeErrorDetails({ error: error.nestedError })
+            : (error.nestedError ?? ""),
+        );
       }
 
       // Sole owner of Retry-After: emitted only from typed error metadata, so
@@ -195,7 +201,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
       return reply.status(fastifyErr.statusCode).send({ error: fastifyErr.message ?? "bad_request" });
     }
 
-    console.error("[UnhandledError]", error);
+    console.error("[UnhandledError]", safeErrorDetails({ error }));
     return reply.status(500).send({ error: "internal_server_error" });
   });
 

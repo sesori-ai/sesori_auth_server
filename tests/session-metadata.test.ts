@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, it, before, after, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createTestApp, type TestContext } from "./helpers/setup.js";
@@ -147,6 +148,7 @@ describe("POST /sessions/generate-metadata", () => {
     assert.equal(res.statusCode, 200);
     assert.equal(recordMock.mock.callCount(), 1);
     assert.equal(warnMock.mock.callCount(), 1);
+    assert.doesNotMatch(inspect(warnMock.mock.calls[0]?.arguments), /activation unavailable/);
   });
 
   it("returns 401 when no Authorization header is provided", async () => {

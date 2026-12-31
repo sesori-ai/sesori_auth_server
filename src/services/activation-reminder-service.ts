@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "../lib/errors.js";
 import {
   ActivationReminderKind,
   type ActivationStateRepository,
@@ -194,7 +195,7 @@ export class ActivationReminderService {
         result.reminders[kind] = await this.#processKind(kind, now);
       } catch (error) {
         result.reminders[kind].failed += 1;
-        console.warn("[ActivationReminderService] Reminder query failed", { kind, error });
+        console.warn("[ActivationReminderService] Reminder query failed", { kind, ...safeErrorDetails({ error }) });
       }
     }
     console.log("[ActivationReminderService] Sweep completed", { at: now, reminders: result.reminders });
@@ -283,7 +284,7 @@ export class ActivationReminderService {
       counters.failed += 1;
       console.warn("[ActivationReminderService] Reminder failed and remains retryable", {
         kind,
-        error,
+        ...safeErrorDetails({ error }),
       });
     }
   }
