@@ -1,10 +1,12 @@
-import { describe, it, before, after, beforeEach } from "node:test";
+import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import OpenAI from "openai";
+import { Transcriptions } from "openai/resources/audio/transcriptions";
 import { SonioxHttpError } from "@soniox/node";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
+import { OpenAIClient } from "../../src/clients/openai-client.js";
 import { SonioxTranscriptionClient } from "../../src/clients/soniox-transcription-client.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
@@ -188,85 +190,48 @@ describe("VoiceService provider failure mapping", () => {
     assert.equal(res.headers["retry-after"], "42");
   });
 
-  it("keeps provider diagnostics in server logs without exposing them in the client response", async () => {
-    const user = await ctx.createUser();
-    const providerMessageSentinel = "voice-provider-diagnostic-message-9f4c2d";
-    const providerPropertySentinel = "voice-provider-request-id-72aa31";
-    const providerAuthorizationSentinel = "voice-provider-authorization-secret-b80f21";
-    const providerCookieSentinel = "voice-provider-cookie-secret-734dab";
-    const nestedAuthorizationSentinel = "voice-provider-nested-authorization-secret-5df8ab";
-    const deepCookieSentinel = "voice-provider-deep-cookie-secret-50673c";
-    const providerCause = Object.assign(new Error(providerMessageSentinel), {
-      name: "SensitiveProviderError",
-      cause: Object.assign(new Error("nested provider failure"), {
-        headers: { authorization: nestedAuthorizationSentinel },
-        cause: Object.assign(new Error("intermediate wrapper without headers"), {
-          cause: Object.assign(new Error("deep provider failure"), {
-            headers: { cookie: deepCookieSentinel },
-          }),
-        }),
-      }),
-      providerRequestId: providerPropertySentinel,
-      headers: {
-        authorization: providerAuthorizationSentinel,
-        cookie: providerCookieSentinel,
-        "x-request-id": providerPropertySentinel,
-      },
+  // Each SDK's own error, with a language and spoken words in every place that takes provider text.
+  const providerText = "Unsupported locale 'uk' after 'spoken words'";
+  const requestId = "req_0123456789abcdef";
+  const openAiError = (status: number): Error => {
+    const headers = new Headers({ "x-request-id": requestId, "content-language": "uk" });
+    const error = OpenAI.APIError.generate(
+      status,
+      { error: { message: providerText, param: "uk" } },
+      undefined,
+      headers,
+    );
+    return Object.assign(error, { cause: new Error(providerText) });
+  };
+  const sonioxError = (statusCode: number): Error =>
+    new SonioxHttpError({
+      code: "http_error",
+      url: "https://api.soniox.com/v1/transcriptions?language=uk",
+      method: "POST",
+      statusCode,
+      message: providerText,
+      headers: { "content-language": "uk" },
+      bodyText: JSON.stringify({ message: providerText, request_id: requestId }),
+      cause: new Error(providerText),
     });
-    const loggedEntries: string[] = [];
-    const originalConsoleError = console.error;
-    console.error = (...args: Parameters<typeof console.error>) => {
-      loggedEntries.push(args.map((arg) => inspect(arg, { depth: null })).join(" "));
-    };
-
-    try {
-      provider.next = async () => {
-        throw new TranscriptionFailure(TranscriptionFailureReason.ProviderRejected, { cause: providerCause });
-      };
-
-      const res = await post({ accessToken: user.accessToken });
-
-      assert.equal(res.statusCode, 500);
-      assert.deepEqual(res.json(), { error: "transcription_configuration_error", retryable: false });
-      const logs = loggedEntries.join("\n");
-      assert.match(logs, /SensitiveProviderError/);
-      assert.match(logs, new RegExp(providerMessageSentinel));
-      assert.match(logs, new RegExp(providerPropertySentinel));
-      assert.doesNotMatch(logs, new RegExp(providerAuthorizationSentinel));
-      assert.doesNotMatch(logs, new RegExp(providerCookieSentinel));
-      assert.doesNotMatch(logs, new RegExp(nestedAuthorizationSentinel));
-      assert.doesNotMatch(logs, new RegExp(deepCookieSentinel));
-      assert.match(logs, /\[redacted\]/);
-    } finally {
-      console.error = originalConsoleError;
-    }
-  });
-
-  it("logs none of the languages when Soniox refuses the recording over them", async (t) => {
-    const user = await ctx.createUser();
-    const logged: string[] = [];
-    t.mock.method(console, "error", (...args: unknown[]) => {
-      logged.push(inspect(args, { depth: null }));
-    });
-    const sentHints: unknown[] = [];
-    const soniox = new SonioxTranscriptionClient({
+  const openAiClient = (answer: (languages: string[]) => string): AsyncTranscriptionClient => {
+    mock.method(Transcriptions.prototype, "create", async (body: { languages: string[] }) => ({
+      text: answer(body.languages),
+    }));
+    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
+  };
+  const sonioxClient = (answer: (languages: string[]) => string): AsyncTranscriptionClient => {
+    let text = "";
+    return new SonioxTranscriptionClient({
       sdk: {
         files: { upload: async () => ({ id: "file_1" }), delete: async () => {} },
         stt: {
           create: async (options) => {
-            sentHints.push(options.language_hints);
-            throw new SonioxHttpError({
-              code: "http_error",
-              url: "https://api.soniox.com/v1/transcriptions",
-              method: "POST",
-              statusCode: 401,
-              message: "HTTP 401",
-              headers: { "content-language": "uk" },
-              bodyText: JSON.stringify({ message: "language_hints: 'uk' refused" }),
-            });
+            text = answer(options.language_hints ?? []);
+            return { id: "tr_1", status: "queued" };
           },
-          wait: async () => assert.fail("no job to wait for"),
-          getTranscript: async () => assert.fail("no transcript to read"),
+          wait: async () => ({ id: "tr_1", status: "completed", audio_duration_ms: 1000 }),
+          getTranscript: async () => ({ text }),
           delete: async () => {},
         },
       },
@@ -275,80 +240,67 @@ describe("VoiceService provider failure mapping", () => {
       cleanupTimeoutMs: 1_000,
       onCleanupFailed: () => {},
     });
-    provider.next = (request) => soniox.transcribe(request);
+  };
 
-    const { body, contentType } = multipart();
-    const res = await ctx.app.inject({
-      method: "POST",
-      url: "/voice/transcribe",
-      headers: {
-        authorization: `Bearer ${user.accessToken}`,
-        "content-type": contentType,
-        "accept-language": "uk-UA",
-      },
-      payload: body,
-    });
-
-    assert.equal(res.statusCode, 500);
-    assert.deepEqual(sentHints, [["en", "uk"]]);
-    assert.match(logged.join("\n"), /text withheld/);
-    assert.doesNotMatch(logged.join("\n") + res.body, /\buk\b|uk-UA/);
-  });
-
-  const refusals: ReadonlyArray<readonly [string, (args: { detail: string }) => Error]> = [
-    ["OpenAI", ({ detail }) => OpenAI.APIError.generate(400, { error: { message: detail } }, undefined, new Headers())],
-    [
-      "Soniox",
-      ({ detail }) =>
-        new SonioxHttpError({
-          code: "http_error",
-          url: "https://api.soniox.com/v1/transcriptions",
-          method: "POST",
-          statusCode: 400,
-          message: "HTTP 400",
-          bodyText: detail,
-        }),
-    ],
-  ];
-  for (const [name, refusal] of refusals) {
-    it(`tries a recording ${name} refuses with a 400 once more in English, and never names the languages`, async (t) => {
+  for (const [name, createClient, createError] of [
+    ["openai", openAiClient, openAiError],
+    ["soniox", sonioxClient, sonioxError],
+  ] as const) {
+    it(`retries a recording ${name} refuses once in English, and keeps nothing the provider wrote`, async () => {
       const user = await ctx.createUser();
       const logged: string[] = [];
       for (const method of ["log", "info", "warn", "error"] as const) {
-        t.mock.method(console, method, (...args: unknown[]) => {
-          logged.push(inspect(args, { depth: null }));
+        mock.method(console, method, (...args: unknown[]) => {
+          logged.push(inspect(args, { depth: null, showHidden: true }));
         });
       }
       const attempts: string[][] = [];
+      let status = 0;
       let englishFails = false;
+      const client = createClient((languages) => {
+        attempts.push(languages);
+        if (languages.length > 1 || englishFails) {
+          throw createError(status);
+        }
+        return "recognised in English";
+      });
+      const thrown: unknown[] = [];
       provider.next = async (request) => {
-        attempts.push(request.languages);
-        if (request.languages.length > 1) {
-          const cause = refusal({ detail: "Unsupported languages: 'uk'" });
-          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause, requestRefused: true });
+        try {
+          return await client.transcribe(request);
+        } catch (error) {
+          thrown.push(error);
+          throw error;
         }
-        if (englishFails) {
-          const cause = refusal({ detail: "second failure: bad audio" });
-          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause, requestRefused: true });
-        }
-        return { text: "recognised in English", durationSeconds: 1 };
+      };
+      const send = async (args: { status: number; englishFails: boolean }) => {
+        ({ status, englishFails } = args);
+        attempts.length = 0;
+        return post({ accessToken: user.accessToken, acceptLanguage: "uk-UA" });
       };
 
-      const saved = await post({ accessToken: user.accessToken, acceptLanguage: "uk-UA" });
-      assert.equal(saved.statusCode, 200);
-      assert.equal(saved.json().text, "recognised in English");
-      assert.deepEqual(attempts, [["en", "uk"], ["en"]]);
-
-      englishFails = true;
-      const failed = await post({ accessToken: user.accessToken, acceptLanguage: "uk-UA" });
-      const failedInEnglish = await post({ accessToken: user.accessToken });
-      assert.equal(failed.statusCode, 400);
-      assert.deepEqual(failed.json(), failedInEnglish.json());
-      assert.deepEqual(attempts.slice(2), [["en", "uk"], ["en"], ["en"]]);
+      const replies: string[] = [];
+      for (status of [400, 422]) {
+        const saved = await send({ status, englishFails: false });
+        assert.equal(saved.json().text, "recognised in English");
+        assert.deepEqual(attempts, [["en", "uk"], ["en"]]);
+        const refused = await send({ status, englishFails: true });
+        assert.equal(refused.statusCode, 400);
+        assert.deepEqual(attempts, [["en", "uk"], ["en"]]);
+        replies.push(saved.body, refused.body);
+      }
+      const failed = await send({ status: 500, englishFails: true });
+      assert.equal(failed.statusCode, 503);
+      assert.deepEqual(attempts, [["en", "uk"]]);
+      mock.restoreAll();
 
       const output = logged.join("\n");
-      assert.equal(output.match(/languages refused, retried in English/g)?.length, 2);
-      assert.doesNotMatch(output + saved.body + failed.body, /\buk\b|uk-UA/);
+      assert.equal(output.match(/languages refused, retried in English/g)?.length, 4);
+      assert.match(output, new RegExp(`provider: '${name}'`));
+      assert.match(output, /status: 500/);
+      assert.match(output, new RegExp(requestId));
+      const kept = inspect(thrown, { depth: null, showHidden: true });
+      assert.doesNotMatch(output + kept + replies.join() + failed.body, /\buk\b|locale|spoken words/);
     });
   }
 

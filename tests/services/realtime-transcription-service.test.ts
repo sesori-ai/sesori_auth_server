@@ -490,20 +490,15 @@ describe("RealtimeTranscriptionService", () => {
     await assert.rejects(disposed.start(), { code: RealtimeProtocolErrorCode.ServiceRestarting });
   });
 
-  it("maps provider configuration failures to nonretryable provider_rejected without raw provider text", async () => {
-    const raw = new Error("401 secret provider body");
+  it("maps provider configuration failures to nonretryable provider_rejected", async () => {
     const harness = createHarness({
-      connectError: new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Configuration, { cause: raw }),
+      connectError: new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Configuration),
     });
 
     await assert.rejects(
       harness.start(),
       (error: unknown) =>
-        error instanceof Error &&
-        "code" in error &&
-        error.code === RealtimeProtocolErrorCode.ProviderRejected &&
-        !error.message.includes("401") &&
-        !error.message.includes("secret"),
+        error instanceof Error && "code" in error && error.code === RealtimeProtocolErrorCode.ProviderRejected,
     );
     assert.equal(harness.provider.sessions.length, 0);
   });

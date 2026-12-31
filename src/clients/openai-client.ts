@@ -5,6 +5,7 @@ import type { AsyncTranscriptionClient } from "./async-transcription-client.js";
 import {
   TranscriptionFailure,
   TranscriptionFailureReason,
+  toProviderRequestId,
   type TranscriptionRequest,
   type TranscriptionResult,
 } from "../types/transcription.js";
@@ -57,8 +58,11 @@ export class OpenAIClient implements AsyncTranscriptionClient {
         ? TranscriptionFailureReason.Cancelled
         : toOpenAITranscriptionFailureReason(error);
       throw new TranscriptionFailure(reason, {
-        cause: error,
-        requestRefused: readOpenAIErrorStatus({ error }) === 400,
+        providerError: {
+          provider: "openai",
+          status: readOpenAIErrorStatus({ error }),
+          requestId: error instanceof OpenAI.APIError ? toProviderRequestId(error.requestID) : undefined,
+        },
       });
     }
   }

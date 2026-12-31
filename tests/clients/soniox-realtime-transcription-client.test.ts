@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { once } from "node:events";
 import { describe, it } from "node:test";
 import { WebSocketServer } from "ws";
@@ -333,8 +334,7 @@ describe("SonioxRealtimeClient", () => {
       (error: unknown) =>
         error instanceof RealtimeTranscriptionFailure &&
         error.reason === RealtimeTranscriptionFailureReason.Configuration &&
-        !error.message.includes("401") &&
-        !error.message.includes("secret"),
+        !/401|secret/.test(inspect(error, { depth: null, showHidden: true })),
     );
   });
 

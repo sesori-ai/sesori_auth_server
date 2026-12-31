@@ -322,7 +322,7 @@ describe("SonioxTranscriptionClient", () => {
     );
   });
 
-  it("marks only a 400 as a refused request", async () => {
+  it("marks a 400 and a 422 as a refused request", async () => {
     for (const statusCode of [400, 401, 413, 415, 422, 500]) {
       const failing = createFakeSdk({
         create: async () => {
@@ -330,7 +330,7 @@ describe("SonioxTranscriptionClient", () => {
         },
       });
       const run = createClient(failing.sdk).transcribe(request());
-      await assert.rejects(run, { requestRefused: statusCode === 400 }, String(statusCode));
+      await assert.rejects(run, { requestRefused: statusCode === 400 || statusCode === 422 }, String(statusCode));
     }
   });
 

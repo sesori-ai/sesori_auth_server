@@ -509,7 +509,6 @@ describe("POST /voice/transcribe", () => {
     // Only the 400 is tried again, once, in English.
     assert.deepEqual(sentLanguages, [both, both, ["en"], both, both]);
     const output = logged.join("\n");
-    assert.match(output, /text withheld/);
     assert.doesNotMatch(output, /\buk\b|uk-UA|SECRET/);
     for (const collection of await ctx.dbAccessor.getDb(MongoDbDatabase.Auth).collections()) {
       const stored = JSON.stringify(await collection.find().toArray());

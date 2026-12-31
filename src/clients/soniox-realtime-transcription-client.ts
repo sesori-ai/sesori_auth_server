@@ -95,14 +95,14 @@ export class SonioxRealtimeClient implements RealtimeTranscriptionClient {
     } catch (error) {
       session.close();
       if (isSignalAborted(request.signal)) {
-        throw new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Cancelled, { cause: error });
+        throw new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Cancelled);
       }
 
       if (timeoutSignal.aborted) {
-        throw new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Timeout, { cause: error });
+        throw new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.Timeout);
       }
 
-      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error), { cause: error });
+      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error));
     }
   }
 
@@ -151,7 +151,7 @@ class SonioxRealtimeSessionAdapter implements RealtimeTranscriptionSession {
     try {
       this.#sdkSession.sendAudio(data);
     } catch (error) {
-      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error), { cause: error });
+      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error));
     }
   }
 
@@ -159,7 +159,7 @@ class SonioxRealtimeSessionAdapter implements RealtimeTranscriptionSession {
     try {
       await this.#sdkSession.finish();
     } catch (error) {
-      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error), { cause: error });
+      throw new RealtimeTranscriptionFailure(toRealtimeFailureReason(error));
     }
   }
 
@@ -222,9 +222,7 @@ class SonioxRealtimeSessionAdapter implements RealtimeTranscriptionSession {
       return;
     }
 
-    this.#closedController.reject(
-      new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.MalformedOutput, { cause: error }),
-    );
+    this.#closedController.reject(new RealtimeTranscriptionFailure(RealtimeTranscriptionFailureReason.MalformedOutput));
   }
 
   #succeed(): void {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { describe, it } from "node:test";
 import { Transcriptions } from "openai/resources/audio/transcriptions";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
@@ -162,12 +163,16 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     }
   });
 
-  it("marks only a 400 as a refused request", async (t) => {
+  it("marks a 400 and a 422 as a refused request", async (t) => {
     for (const status of [400, 401, 413, 415, 422, 500]) {
       t.mock.method(Transcriptions.prototype, "create", async () => {
         throw Object.assign(new Error("refused"), { status });
       });
-      await assert.rejects(createClient().transcribe(request()), { requestRefused: status === 400 }, String(status));
+      await assert.rejects(
+        createClient().transcribe(request()),
+        { requestRefused: status === 400 || status === 422 },
+        String(status),
+      );
     }
   });
 
@@ -201,7 +206,7 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
       () => createClient().transcribe(request()),
       (error: unknown) => {
         assert.ok(error instanceof TranscriptionFailure);
-        assert.ok(!error.message.includes(secret));
+        assert.ok(!inspect(error, { depth: null, showHidden: true }).includes(secret));
         return true;
       },
     );

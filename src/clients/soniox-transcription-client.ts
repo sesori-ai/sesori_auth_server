@@ -1,6 +1,5 @@
 import type { AsyncTranscriptionClient } from "./async-transcription-client.js";
 import {
-  isRequestRefused,
   parseCreatedTranscriptionId,
   parseTranscription,
   parseTranscriptText,
@@ -8,6 +7,7 @@ import {
   readProviderRetryAfterSeconds,
   toBillableSeconds,
   toFailureReason,
+  toProviderErrorDetails,
 } from "../api/soniox-transcription-api.js";
 import { safeErrorType } from "../lib/errors.js";
 import {
@@ -120,9 +120,8 @@ export class SonioxTranscriptionClient implements AsyncTranscriptionClient {
             : toFailureReason(error);
 
       throw new TranscriptionFailure(reason, {
-        cause: error,
+        providerError: toProviderErrorDetails(error),
         retryAfterSeconds: readProviderRetryAfterSeconds(error),
-        requestRefused: isRequestRefused(error),
       });
     } finally {
       // Cleanup gets its own budget so a caller abort or request timeout cannot

@@ -1,4 +1,3 @@
-import { inspect } from "node:util";
 import { DailyUsageRepository } from "../repositories/daily-usage-repo.js";
 import type { AsyncTranscriptionClient } from "../clients/async-transcription-client.js";
 import {
@@ -12,6 +11,7 @@ import {
   TranscriptionTimeoutError,
   TranscriptionUnavailableError,
   TranscriptionUnusableAudioError,
+  safeErrorType,
 } from "../lib/errors.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
@@ -26,14 +26,6 @@ import {
  * Deliberately longer than the generic 1-second transient default.
  */
 const CAPACITY_FALLBACK_RETRY_AFTER_SECONDS = 5;
-const REDACTED_HEADER_VALUE = "[redacted]";
-const SENSITIVE_HEADER_NAMES = new Set([
-  "authorization",
-  "cookie",
-  "proxy-authorization",
-  "accept-language",
-  "content-language",
-]);
 
 /** Raised when the client disconnected, so no response should be written. */
 export class TranscriptionCancelledError extends Error {
@@ -137,8 +129,8 @@ export class VoiceService {
   }
 
   /**
-   * A provider that refuses one language refuses the whole recording, so a 400 gets one more try in English. The first
-   * error is dropped, because it can name the languages. A 400 over the audio itself also takes this path.
+   * A provider that refuses one language refuses the whole recording, so it gets one more try in English. The first
+   * error is dropped. A refusal over the audio itself also takes this path.
    */
   async #transcribeOrRetryInEnglish(request: TranscriptionRequest): Promise<TranscriptionResult> {
     try {
@@ -158,7 +150,7 @@ export class VoiceService {
     if (!(input.error instanceof TranscriptionFailure)) {
       return new TranscriptionInternalError({
         debugMessage: "Transcription failed",
-        nestedError: redactProviderCause({ cause: input.error }),
+        nestedError: { errorType: safeErrorType({ error: input.error }) },
       });
     }
 
@@ -166,7 +158,7 @@ export class VoiceService {
       return new TranscriptionCancelledError();
     }
 
-    const cause = redactProviderCause({ cause: input.error.cause });
+    const cause = { reason: input.error.reason, ...input.error.providerError };
     switch (input.publicErrorPolicy) {
       // COMPATIBILITY 2026-08-27 (v0.1.0): Released apps expect every OpenAI provider failure to retain
       // HTTP 500/internal_server_error. Keep the detailed reason only for the additive retryable boolean. Remove this
@@ -268,59 +260,4 @@ export class VoiceService {
   static #assertNeverPublicErrorPolicy(policy: never): never {
     throw new TranscriptionInternalError({ debugMessage: `Unhandled transcription public error policy: ${policy}` });
   }
-}
-
-function redactProviderCause(input: { cause: unknown }): unknown {
-  if (input.cause === null || typeof input.cause !== "object") {
-    return input.cause;
-  }
-
-  if (input.cause instanceof Error) {
-    if (mentionsLanguage({ error: input.cause })) {
-      const withheld = new Error("Provider error about the recording's languages, text withheld");
-      withheld.name = input.cause.name;
-      return withheld;
-    }
-
-    const redactedCause = redactProviderCause({ cause: input.cause.cause });
-    const redactedError = new Error(input.cause.message, { cause: redactedCause });
-    redactedError.name = input.cause.name;
-    redactedError.stack = input.cause.stack;
-    Object.assign(redactedError, input.cause);
-
-    const headers = Reflect.get(input.cause, "headers");
-    if (headers !== null && typeof headers === "object") {
-      Object.assign(redactedError, { headers: redactHeaders({ headers }) });
-    }
-
-    Object.defineProperty(redactedError, "cause", { value: redactedCause, configurable: true, writable: true });
-    return redactedError;
-  }
-
-  const headers = Reflect.get(input.cause, "headers");
-  if (headers === null || typeof headers !== "object") {
-    return input.cause;
-  }
-
-  return { ...input.cause, headers: redactHeaders({ headers }) };
-}
-
-/** A provider that refuses a language names it in its answer, and the languages of a phone must not reach the logs. */
-function mentionsLanguage(input: { error: Error }): boolean {
-  return /languag/i.test(
-    inspect({ ...input.error, message: input.error.message, headers: undefined, cause: undefined }),
-  );
-}
-
-function redactHeaders(input: { headers: object }): Record<PropertyKey, unknown> {
-  const redactedHeaders: Record<PropertyKey, unknown> = {};
-  for (const key of Reflect.ownKeys(input.headers)) {
-    redactedHeaders[key] = isSensitiveHeaderName({ key }) ? REDACTED_HEADER_VALUE : Reflect.get(input.headers, key);
-  }
-
-  return redactedHeaders;
-}
-
-function isSensitiveHeaderName(input: { key: PropertyKey }): boolean {
-  return typeof input.key === "string" && SENSITIVE_HEADER_NAMES.has(input.key.toLowerCase());
 }
