@@ -103,7 +103,7 @@ Support is provided by email and through in-app issue reports.
 - voice recordings you submit through voice input features
 - generated transcripts and related processing outputs
 
-Voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are sent along with each recording, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
+On some phones, speech is recognized on the phone itself, and the recording is not sent to Sesori. Otherwise, voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are sent along with each recording, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
 
 ### 3.8 Limited readable feature-processing data
 
