@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { safeErrorDetails } from "../lib/errors.js";
 import type { ActivationState } from "../models/documents.js";
 import type { ActivationBackfillInput, ActivationStateRepository } from "../repositories/activation-state-repo.js";
 import type { BridgeRepository } from "../repositories/bridge-repo.js";
@@ -204,7 +205,7 @@ export class ActivationBackfillService {
           await this.#processUser(userId, options, report);
         } catch (error) {
           report.usersFailed += 1;
-          console.warn("[ActivationBackfillService] User backfill failed", { userId, error });
+          console.warn("[ActivationBackfillService] User backfill failed", { userId, ...safeErrorDetails({ error }) });
         }
       }
 

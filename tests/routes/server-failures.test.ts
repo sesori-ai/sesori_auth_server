@@ -1,7 +1,9 @@
+import { inspect } from "node:util";
+import { MongoServerError } from "mongodb";
 import { after, afterEach, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { indexKeyMatches } from "../../src/db/mongo-db-accessor.js";
-import { BadGatewayError, NotFoundError } from "../../src/lib/errors.js";
+import { BadGatewayError, InternalServerError, NotFoundError } from "../../src/lib/errors.js";
 import { type ServerFailure, serverFailureSchema } from "../../src/models/documents.js";
 import { BackgroundTask, ServerFailureErrorType } from "../../src/models/server-failure.js";
 import { todayUtcDateKey } from "../../src/repositories/daily-usage-repo.js";
@@ -167,6 +169,36 @@ describe("server failure counts", () => {
 
     assert.equal(ttl?.expireAfterSeconds, 2_592_000);
   });
+});
+
+describe("the log line of a failed request", () => {
+  const id = "65f000000000000000000abc";
+  const duplicateKey = new MongoServerError({
+    message: `E11000 duplicate key error dup key: { userId: ObjectId('${id}') }`,
+    code: 11000,
+    keyValue: { userId: id },
+  });
+
+  for (const { name, error } of [
+    { name: "an unhandled error", error: duplicateKey },
+    { name: "the cause of our own error", error: new InternalServerError({ nestedError: duplicateKey }) },
+  ]) {
+    it(`gives the type and code of ${name}, never what it quotes`, async (t) => {
+      const logged = t.mock.method(console, "error", () => undefined);
+      const ctx = await createTestApp(overrides);
+      try {
+        const response = await revokeBridge({ ctx, error });
+
+        assert.equal(response.statusCode, 500);
+        const line = inspect(logged.mock.calls[0]?.arguments, { depth: null });
+        assert.match(line, /MongoServerError/);
+        assert.match(line, /11000/);
+        assert.equal(line.includes(id), false);
+      } finally {
+        await ctx.cleanup();
+      }
+    });
+  }
 });
 
 describe("server failure counts when the database write fails", () => {

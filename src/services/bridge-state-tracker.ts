@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "../lib/errors.js";
 import { BridgeConnectionNotificationPolicy, BridgeStatus } from "../models/bridge.js";
 import { NotificationCategory } from "../models/notification.js";
 import type { ConnectionStatusNotificationPayload, NotificationService } from "./notification-service.js";
@@ -198,7 +199,11 @@ export class BridgeStateTracker {
         this.#buildPayload({ bridgeId: args.bridgeId, pending: args.pending }),
       );
     } catch (err) {
-      console.warn("Bridge notification failed", { userId: args.userId, status: args.pending.status, err });
+      console.warn("Bridge notification failed", {
+        userId: args.userId,
+        status: args.pending.status,
+        ...safeErrorDetails({ error: err }),
+      });
     } finally {
       if (args.entry.pending === args.pending) {
         args.entry.pending = null;

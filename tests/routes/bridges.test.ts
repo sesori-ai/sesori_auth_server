@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, it, before, after, afterEach, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
@@ -99,6 +100,7 @@ describe("/auth/bridges routes", () => {
     assert.equal(res.statusCode, 201);
     assert.equal(recordMock.mock.callCount(), 1);
     assert.equal(warnMock.mock.callCount(), 1);
+    assert.doesNotMatch(inspect(warnMock.mock.calls[0]?.arguments), /activation unavailable/);
   });
 
   it("POST /auth/bridges stores and returns the reported kind, and rejects unknown kinds", async () => {
