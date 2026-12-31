@@ -2,6 +2,7 @@ import type { RealtimeAudioFormat, RealtimeProviderEvent } from "../types/transc
 
 export type RealtimeConnectRequest = {
   readonly audio: RealtimeAudioFormat;
+  readonly languages: string[];
   readonly maxAudioDurationMs: number;
   readonly signal?: AbortSignal;
   readonly onEvent: (event: RealtimeProviderEvent) => void;

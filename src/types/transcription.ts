@@ -173,6 +173,7 @@ export type TranscriptionRequest = {
   audio: Buffer;
   filename: string;
   mimeType: string;
+  languages: string[];
   signal?: AbortSignal;
 };
 

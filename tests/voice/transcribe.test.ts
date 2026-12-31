@@ -1,5 +1,8 @@
 import { describe, it, before, after, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
+import OpenAI from "openai";
+import { Transcriptions } from "openai/resources/audio/transcriptions";
 import { ObjectId } from "mongodb";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
@@ -320,7 +323,7 @@ describe("POST /voice/transcribe", () => {
       });
 
       assert.equal(res.statusCode, 200);
-      assert.deepEqual(Object.keys(captured ?? {}).sort(), ["audio", "filename", "mimeType", "signal"]);
+      assert.deepEqual(Object.keys(captured ?? {}).sort(), ["audio", "filename", "languages", "mimeType", "signal"]);
     }
   });
 
@@ -444,6 +447,72 @@ describe("POST /voice/transcribe", () => {
 
     assert.equal(res.statusCode, 500);
     assert.deepEqual(res.json(), { error: "internal_server_error", retryable: false });
+  });
+
+  it("passes the phone's languages to the provider and writes them nowhere, on success or failure", async () => {
+    const user = await ctx.createUser();
+    const logged: string[] = [];
+    for (const method of ["log", "info", "warn", "error"] as const) {
+      mock.method(console, method, (...args: unknown[]) => {
+        logged.push(inspect(args, { depth: null }));
+      });
+    }
+    for (const stream of [process.stdout, process.stderr]) {
+      const write = stream.write.bind(stream);
+      mock.method(stream, "write", (chunk: string | Uint8Array) => {
+        logged.push(String(chunk));
+        return write(chunk);
+      });
+    }
+
+    const sentLanguages: unknown[] = [];
+    let failure: Error | null = null;
+    mock.method(Transcriptions.prototype, "create", async (providerRequest: { languages: string[] }) => {
+      sentLanguages.push(providerRequest.languages);
+      if (failure) {
+        throw failure;
+      }
+      return { text: "ok", languages: [{ code: "uk" }] };
+    });
+    const { body, contentType } = buildMultipartPayload({
+      fieldName: "audio",
+      filename: "test.m4a",
+      content: Buffer.from("fake-audio-data-for-testing"),
+      contentType: "audio/m4a",
+    });
+    const header = "uk-UA,xx-SECRET";
+    const post = () =>
+      ctx.app.inject({
+        method: "POST",
+        url: "/voice/transcribe",
+        headers: {
+          authorization: `Bearer ${user.accessToken}`,
+          "content-type": contentType,
+          "accept-language": header,
+        },
+        payload: body,
+      });
+
+    const statuses = [(await post()).statusCode];
+    for (const status of [400, 401, 500]) {
+      const error = { message: "Unsupported value 'uk'", param: "languages[1]" };
+      const headers = new Headers({ "content-language": "uk" });
+      failure = OpenAI.APIError.generate(status, { error }, undefined, headers);
+      const res = await post();
+      assert.doesNotMatch(res.body, /\buk\b|uk-UA|SECRET/);
+      statuses.push(res.statusCode);
+    }
+    mock.restoreAll();
+
+    assert.deepEqual(statuses, [200, 400, 500, 503]);
+    assert.deepEqual(sentLanguages, Array(4).fill(["en", "uk"]));
+    const output = logged.join("\n");
+    assert.match(output, /text withheld/);
+    assert.doesNotMatch(output, /\buk\b|uk-UA|SECRET/);
+    for (const collection of await ctx.dbAccessor.getDb(MongoDbDatabase.Auth).collections()) {
+      const stored = JSON.stringify(await collection.find().toArray());
+      assert.doesNotMatch(stored, /"uk"|uk-UA|SECRET/, collection.collectionName);
+    }
   });
 
   it("returns 429 when daily transcription quota is exceeded", async () => {

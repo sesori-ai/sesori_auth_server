@@ -1,12 +1,15 @@
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
+import { SonioxHttpError } from "@soniox/node";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
+import { SonioxTranscriptionClient } from "../../src/clients/soniox-transcription-client.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
   TranscriptionFailure,
   TranscriptionFailureReason,
+  type TranscriptionRequest,
   type TranscriptionResult,
 } from "../../src/types/transcription.js";
 
@@ -14,13 +17,13 @@ const BOUNDARY = "----TestBoundaryVoiceService";
 
 /** Provider stub whose next outcome each test sets. */
 class StubTranscriptionClient implements AsyncTranscriptionClient {
-  next: (() => Promise<TranscriptionResult>) | null = null;
+  next: ((request: TranscriptionRequest) => Promise<TranscriptionResult>) | null = null;
 
-  async transcribe(): Promise<TranscriptionResult> {
+  async transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
     if (!this.next) {
       return { text: "default text", durationSeconds: 1 };
     }
-    return this.next();
+    return this.next(request);
   }
 }
 
@@ -232,6 +235,59 @@ describe("VoiceService provider failure mapping", () => {
     } finally {
       console.error = originalConsoleError;
     }
+  });
+
+  it("logs none of the languages when Soniox refuses the recording over them", async (t) => {
+    const user = await ctx.createUser();
+    const logged: string[] = [];
+    t.mock.method(console, "error", (...args: unknown[]) => {
+      logged.push(inspect(args, { depth: null }));
+    });
+    const sentHints: unknown[] = [];
+    const soniox = new SonioxTranscriptionClient({
+      sdk: {
+        files: { upload: async () => ({ id: "file_1" }), delete: async () => {} },
+        stt: {
+          create: async (options) => {
+            sentHints.push(options.language_hints);
+            throw new SonioxHttpError({
+              code: "http_error",
+              url: "https://api.soniox.com/v1/transcriptions",
+              method: "POST",
+              statusCode: 401,
+              message: "HTTP 401",
+              headers: { "content-language": "uk" },
+              bodyText: JSON.stringify({ message: "language_hints: 'uk' refused" }),
+            });
+          },
+          wait: async () => assert.fail("no job to wait for"),
+          getTranscript: async () => assert.fail("no transcript to read"),
+          delete: async () => {},
+        },
+      },
+      model: "stt-async-v6",
+      timeoutMs: 5_000,
+      cleanupTimeoutMs: 1_000,
+      onCleanupFailed: () => {},
+    });
+    provider.next = (request) => soniox.transcribe(request);
+
+    const { body, contentType } = multipart();
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: "/voice/transcribe",
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        "content-type": contentType,
+        "accept-language": "uk-UA",
+      },
+      payload: body,
+    });
+
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(sentHints, [["en", "uk"]]);
+    assert.match(logged.join("\n"), /text withheld/);
+    assert.doesNotMatch(logged.join("\n") + res.body, /\buk\b|uk-UA/);
   });
 
   it("caps an implausible provider cooldown instead of stalling the caller", async () => {

@@ -138,6 +138,7 @@ describe("SonioxRealtimeClient", () => {
 
     await client.connect({
       audio: { encoding: RealtimeAudioEncoding.PcmS16Le, sampleRate: 44100, channels: 1 },
+      languages: ["en", "ro"],
       maxAudioDurationMs: 1_000,
       signal: undefined,
       onEvent: (event) => events.push(event),
@@ -148,7 +149,7 @@ describe("SonioxRealtimeClient", () => {
       audio_format: "pcm_s16le",
       sample_rate: 44100,
       num_channels: 1,
-      language_hints: ["en"],
+      language_hints: ["en", "ro"],
       language_hints_strict: false,
       enable_endpoint_detection: false,
       enable_language_identification: false,

@@ -112,7 +112,7 @@ export class SonioxRealtimeClient implements RealtimeTranscriptionClient {
       audio_format: request.audio.encoding,
       sample_rate: request.audio.sampleRate,
       num_channels: request.audio.channels,
-      language_hints: ["en"],
+      language_hints: request.languages,
       language_hints_strict: false,
       enable_endpoint_detection: false,
       enable_language_identification: false,

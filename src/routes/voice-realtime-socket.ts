@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import type { RawData, WebSocket } from "ws";
+import { recordingLanguages } from "../lib/recording-languages.js";
 import type { RealtimeSessionCallbacks } from "../services/realtime-transcription-events.js";
 import { scheduleUnrefTimeout, type RealtimeTimeoutScheduler } from "../services/realtime-session-utils.js";
 import { RealtimeAdmissionError } from "../services/realtime-transcription-errors.js";
@@ -207,6 +208,7 @@ async function startSession(args: SocketMessageArgs): Promise<void> {
     args.context.session = await args.context.realtimeService.start({
       userId: getAuthenticatedUserId(args.context.request),
       audio: startFrame.data.audio,
+      languages: recordingLanguages({ acceptLanguage: args.context.request.headers["accept-language"] }),
       callbacks: createCallbacks(args.context),
       signal: startAbortController.signal,
     });

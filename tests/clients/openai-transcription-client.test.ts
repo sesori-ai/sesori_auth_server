@@ -16,6 +16,7 @@ function request(overrides: RequestOverrides = {}) {
     audio: overrides.audio ?? Buffer.from("fake-audio"),
     filename: overrides.filename ?? "voice.m4a",
     mimeType: overrides.mimeType ?? "audio/m4a",
+    languages: ["en", "ro"],
     ...(overrides.signal ? { signal: overrides.signal } : {}),
   };
 }
@@ -102,7 +103,7 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
 
     const { file, ...rest } = captured;
     assert.ok(file);
-    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en"], response_format: "json" });
+    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en", "ro"], response_format: "json" });
     assert.equal(result.text, "ok");
   });
 

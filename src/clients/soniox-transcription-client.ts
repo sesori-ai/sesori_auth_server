@@ -89,7 +89,7 @@ export class SonioxTranscriptionClient implements AsyncTranscriptionClient {
           {
             model: this.#model,
             file_id: fileId,
-            language_hints: ["en"],
+            language_hints: request.languages,
             context: createSonioxContext(),
           },
           signal,

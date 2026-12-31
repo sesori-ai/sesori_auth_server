@@ -9,6 +9,7 @@ import {
   TranscriptionRequestError,
   UnauthenticatedError,
 } from "../lib/errors.js";
+import { recordingLanguages } from "../lib/recording-languages.js";
 import { createRequestCloseSignal, isClientConnectionOpen } from "../lib/request-close-signal.js";
 import type { GlossaryAddReply, GlossaryListReply, GlossaryRemoveReply, TranscribeReply } from "../models/api.js";
 import { glossaryListQuerySchema, glossaryWordsBodySchema, transcribeMultipartSchema } from "../models/voice.js";
@@ -158,6 +159,7 @@ export const voiceRoutes: FastifyPluginAsync<VoiceRouteOptions> = async (fastify
           fileBuffer: audio.buffer,
           filename: audio.filename,
           mimetype: audio.mimetype,
+          languages: recordingLanguages({ acceptLanguage: request.headers["accept-language"] }),
           signal: createRequestCloseSignal({ request, reply }),
         });
 

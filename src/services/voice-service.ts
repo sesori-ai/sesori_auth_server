@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { DailyUsageRepository } from "../repositories/daily-usage-repo.js";
 import type { AsyncTranscriptionClient } from "../clients/async-transcription-client.js";
 import {
@@ -24,7 +25,13 @@ import {
  */
 const CAPACITY_FALLBACK_RETRY_AFTER_SECONDS = 5;
 const REDACTED_HEADER_VALUE = "[redacted]";
-const SENSITIVE_HEADER_NAMES = new Set(["authorization", "cookie", "proxy-authorization"]);
+const SENSITIVE_HEADER_NAMES = new Set([
+  "authorization",
+  "cookie",
+  "proxy-authorization",
+  "accept-language",
+  "content-language",
+]);
 
 /** Raised when the client disconnected, so no response should be written. */
 export class TranscriptionCancelledError extends Error {
@@ -73,6 +80,7 @@ export class VoiceService {
     fileBuffer: Buffer;
     filename: string;
     mimetype: string;
+    languages: string[];
     signal?: AbortSignal;
   }): Promise<{ text: string; dailySecondsRemaining: number }> {
     const usedSeconds = await this.#dailyUsageRepo.getDailyTranscriptionSeconds(args.userId);
@@ -92,6 +100,7 @@ export class VoiceService {
         audio: args.fileBuffer,
         filename: args.filename,
         mimeType: args.mimetype,
+        languages: args.languages,
         signal: args.signal,
       }));
     } catch (error) {
@@ -248,6 +257,12 @@ function redactProviderCause(input: { cause: unknown }): unknown {
   }
 
   if (input.cause instanceof Error) {
+    if (mentionsLanguage({ error: input.cause })) {
+      const withheld = new Error("Provider error about the recording's languages, text withheld");
+      withheld.name = input.cause.name;
+      return withheld;
+    }
+
     const redactedCause = redactProviderCause({ cause: input.cause.cause });
     const redactedError = new Error(input.cause.message, { cause: redactedCause });
     redactedError.name = input.cause.name;
@@ -269,6 +284,13 @@ function redactProviderCause(input: { cause: unknown }): unknown {
   }
 
   return { ...input.cause, headers: redactHeaders({ headers }) };
+}
+
+/** A provider that refuses a language names it in its answer, and the languages of a phone must not reach the logs. */
+function mentionsLanguage(input: { error: Error }): boolean {
+  return /languag/i.test(
+    inspect({ ...input.error, message: input.error.message, headers: undefined, cause: undefined }),
+  );
 }
 
 function redactHeaders(input: { headers: object }): Record<PropertyKey, unknown> {
