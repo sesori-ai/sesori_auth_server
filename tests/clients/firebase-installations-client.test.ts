@@ -44,4 +44,47 @@ describe("FirebaseInstallationsClient", () => {
   for (const status of [401, 403, 429, 500]) {
     it(`throws on ${status}`, () => assert.rejects(deleteWith({ status }), FirebaseInstallationsError));
   }
+
+  describe("the permission line at startup", () => {
+    async function lineFor(args: { answer: () => Promise<Response> }): Promise<string> {
+      const app = initializeApp({
+        credential: { getAccessToken: async () => ({ access_token: "made-up-token", expires_in: 60 }) },
+      });
+      const logged = mock.method(console, "log", () => undefined);
+      const asked = mock.method(globalThis, "fetch", args.answer);
+      try {
+        await new FirebaseInstallationsClient().logDeletePermission({ projectId: "made-up" });
+      } finally {
+        await deleteApp(app);
+      }
+      assert.equal(
+        asked.mock.calls[0]?.arguments[0],
+        "https://cloudresourcemanager.googleapis.com/v1/projects/made-up:testIamPermissions",
+      );
+      assert.equal(logged.mock.callCount(), 1);
+      return JSON.stringify(logged.mock.calls[0]?.arguments);
+    }
+
+    it("says yes or no", async () => {
+      const permissions = ["firebaseinstallations.instances.delete"];
+      assert.equal(
+        await lineFor({ answer: async () => Response.json({ permissions }) }),
+        '["May delete push ids: yes"]',
+      );
+      mock.restoreAll();
+      assert.equal(await lineFor({ answer: async () => Response.json({}) }), '["May delete push ids: no"]');
+    });
+
+    it("says unknown when Google refuses or can't be reached, with the type of the error only", async () => {
+      assert.equal(
+        await lineFor({ answer: async () => new Response("made-up detail", { status: 403 }) }),
+        '["May delete push ids: unknown",{"errorType":"HTTP 403"}]',
+      );
+      mock.restoreAll();
+      assert.equal(
+        await lineFor({ answer: () => Promise.reject(new TypeError("made-up detail")) }),
+        '["May delete push ids: unknown",{"errorType":"TypeError"}]',
+      );
+    });
+  });
 });

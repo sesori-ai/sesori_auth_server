@@ -11,8 +11,9 @@ import { ACCESS_TOKEN_TTL_SECONDS } from "./token-service.js";
 // Far longer than one pass takes. A pass that failed or died is taken up again once its lease is over.
 const LEASE_MS = 5 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
-// An access token can still write until it expires. The second clean-up comes after the last one did.
-const CLEAN_UP_DELAY_MS = ACCESS_TOKEN_TTL_SECONDS * 1000 + 5 * 60 * 1000;
+// The second clean-up comes after the last write an access token can cause: a voice session that starts just before the
+// token expires runs for up to 15 minutes and then saves its usage. 5 minutes are to spare.
+const CLEAN_UP_DELAY_MS = ACCESS_TOKEN_TTL_SECONDS * 1000 + 20 * 60 * 1000;
 // The app waits for the first pass, so Firebase may not hold it up. What it missed is tried again later.
 const PUSH_DELETE_TIMEOUT_MS = 5_000;
 const PUSH_RETRY_DELAY_MS = 60 * 60 * 1000;

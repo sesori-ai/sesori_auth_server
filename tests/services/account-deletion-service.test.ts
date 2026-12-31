@@ -9,6 +9,7 @@ import { AccountDeletionPart, AccountDeletionStage } from "../../src/models/acco
 import { type AccountDeletion, accountDeletionSchema } from "../../src/models/documents.js";
 import { AccountDataRepository } from "../../src/repositories/account-data-repo.js";
 import { AccountDeletionRepository } from "../../src/repositories/account-deletion-repo.js";
+import { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import { UserRepository } from "../../src/repositories/user-repo.js";
 import { runAccountDeletions } from "../../src/scripts/account-deletions.js";
 import { AccountDeletionService } from "../../src/services/account-deletion-service.js";
@@ -185,7 +186,7 @@ describe("AccountDeletionService", () => {
       [12],
     );
     assert.equal(saved.resendEmailIds?.length, 1);
-    assert.equal(saved.dueAt.toISOString(), "2026-12-31T12:20:00.000Z");
+    assert.equal(saved.dueAt.toISOString(), "2026-12-31T12:35:00.000Z");
     assert.deepEqual(failures, []);
   });
 
@@ -226,22 +227,24 @@ describe("AccountDeletionService", () => {
       const saved = await record();
       assert.equal(saved.stage, AccountDeletionStage.CleanUp);
       // Counted from the pass that worked, because tokens could be issued until then.
-      assert.equal(saved.dueAt.toISOString(), "2026-12-31T12:26:00.000Z");
+      assert.equal(saved.dueAt.toISOString(), "2026-12-31T12:41:00.000Z");
       assert.equal(saved.issueReports?.length, 1);
     });
   }
 
-  it("removes after 20 minutes what was written in between, and keeps the new report's id", async () => {
+  it("removes after 35 minutes what was written in between, and keeps the new report's id", async () => {
     const user = await ctx.createUser();
     await fill(user);
     await service.deleteAccount({ userId: user.userId });
     await fill(user);
 
-    now = new Date(now.getTime() + 19 * MINUTE_MS);
+    now = new Date(now.getTime() + 31 * MINUTE_MS);
     await service.sweep();
     assert.notDeepEqual(await countOf(user), {});
+    // A voice session that began with the last valid access token ends about now.
+    await new DailyUsageRepository(ctx.dbAccessor).incrementTranscriptionSeconds(user.userId, 900);
 
-    now = new Date(now.getTime() + MINUTE_MS);
+    now = new Date(now.getTime() + 4 * MINUTE_MS);
     await service.sweep();
     assert.deepEqual(await countOf(user), {});
     const saved = await record();
@@ -268,7 +271,7 @@ describe("AccountDeletionService", () => {
     assert.equal(await repo.finishPart({ requestId, part: AccountDeletionPart.Statistics, at: now }), false);
     assert.equal((await repo.findStatisticsKeys({ requestId }))?.userKey, userKeyOf(user));
 
-    now = new Date(now.getTime() + 20 * MINUTE_MS);
+    now = new Date(now.getTime() + 35 * MINUTE_MS);
     await service.sweep();
     now = new Date(now.getTime() + 3 * 24 * 60 * MINUTE_MS);
     assert.deepEqual(await service.countOpen(), {
@@ -349,7 +352,7 @@ describe("AccountDeletionService", () => {
   it("has no GitHub part without issue reports", async () => {
     const user = await ctx.createUser();
     await service.deleteAccount(user);
-    now = new Date(now.getTime() + 20 * MINUTE_MS);
+    now = new Date(now.getTime() + 35 * MINUTE_MS);
     await service.sweep();
 
     assert.deepEqual(await service.countOpen(), {
@@ -413,7 +416,7 @@ describe("AccountDeletionService", () => {
       assert.equal(pushFailures.length, 1);
       assert.ok(!JSON.stringify(logged.mock.calls.map((call) => call.arguments)).includes(FIRST_ID));
 
-      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      now = new Date(now.getTime() + 35 * MINUTE_MS);
       await service.sweep();
       assert.equal(asked, 3);
       const { requestId, stage } = await record();
@@ -456,7 +459,7 @@ describe("AccountDeletionService", () => {
 
       deletePushId = async ({ installationId }) =>
         installationId === FIRST_ID ? PushInstallationDeletion.Deleted : PushInstallationDeletion.NotFound;
-      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      now = new Date(now.getTime() + 35 * MINUTE_MS);
       await service.sweep();
       assert.deepEqual((await record()).pushInstallationIds, []);
     });
@@ -467,7 +470,7 @@ describe("AccountDeletionService", () => {
       await addDevice({ ...user, token: FIRST_ID });
       deletePushId = async () => PushInstallationDeletion.NotFound;
       await service.deleteAccount(user);
-      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      now = new Date(now.getTime() + 35 * MINUTE_MS);
       await service.sweep();
       const { requestId } = await record();
       await repo.finishPart({ requestId, part: AccountDeletionPart.Statistics, at: now });
@@ -503,7 +506,7 @@ describe("AccountDeletionService", () => {
       await service.deleteAccount(user);
       deletePushId = async () => PushInstallationDeletion.NotFound;
 
-      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      now = new Date(now.getTime() + 35 * MINUTE_MS);
       await service.sweep();
 
       assert.deepEqual((await record()).pushInstallationIds, []);
@@ -521,7 +524,7 @@ describe("AccountDeletionService", () => {
       await addDevice({ ...other, token: `${FIRST_ID}:rest-of-the-token` });
       deletePushId = async () => assert.fail("asked for the id of another account");
 
-      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      now = new Date(now.getTime() + 35 * MINUTE_MS);
       await service.sweep();
 
       assert.deepEqual((await record()).pushInstallationIds, []);

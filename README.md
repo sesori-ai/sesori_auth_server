@@ -351,12 +351,14 @@ counter 30 days after its day.
    account's connections.
 3. It saves the ids of the issue reports, sent emails and push installations in the record, deletes the push
    installations at Firebase, then the account's documents in every collection, the `users` document last.
-4. A second pass 20 minutes later removes what a still-valid access token wrote in between.
+4. A second pass 35 minutes later removes what was written in between. An access token is valid for 15 minutes, and a
+   voice session started with it saves its usage up to 15 minutes later.
 
 A push id leaves the record once Firebase confirmed it is gone. Firebase may also answer "not found" to a caller without
 the permission, so that answer counts only when Firebase confirmed at least one other id of the account. Until then the
 server logs a warning, tries again every hour, and the request stays open. The service account in `FCM_SA_JSON` needs the
-permission `firebaseinstallations.instances.delete`.
+permission `firebaseinstallations.instances.delete`. At startup the server logs `May delete push ids: yes`, `no` or
+`unknown` (it couldn't ask Google).
 
 A sweep at startup and every 5 minutes continues what stopped and runs the second passes. `src/types/account-data.ts`
 says for every collection whether it holds account data and in which order they are deleted; a new collection doesn't

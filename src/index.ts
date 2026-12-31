@@ -180,13 +180,14 @@ async function main() {
       serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
   });
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
+  const pushInstallations = new FirebaseInstallationsClient();
   const accountDeletionService = new AccountDeletionService({
     deletionRepo: new AccountDeletionRepository(dbAccessor),
     dataRepo: new AccountDataRepository(dbAccessor),
     userRepo,
     relayConnectionService,
     pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
-    pushInstallations: new FirebaseInstallationsClient(),
+    pushInstallations,
     onPushIdFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.PushIdDeletion, ...args }),
     onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
   });
@@ -395,6 +396,7 @@ async function main() {
   activationReminderService.start();
   issueReportService.start();
   accountDeletionService.start();
+  void pushInstallations.logDeletePermission({ projectId: config.FCM_SA_JSON.project_id });
 
   const shutdown = createShutdownHandler({
     app,
