@@ -371,7 +371,8 @@ Push notifications are forwarded to Firebase Cloud Messaging. Every notification
 most four distinct collapse keys per offline device and drops the rest arbitrarily, while the Android `tag` and the APNs
 `apns-collapse-id` are `connection_status:<bridgeId>`, so one computer's push never replaces another's in the tray.
 `POST /notifications/send` accepts an optional `data.bridgeId` (a `br_` id) for every client-sendable category and
-forwards it in the FCM data. macOS bridges may attach an
+forwards it in the FCM data. `data.inboxItemId`, `data.inboxItemKind` and `data.profileId` name the question page or
+To-do a push is about and are forwarded the same way. macOS bridges may attach an
 advisory connection-notification policy: detected full wakes use a short online settlement delay, DarkWake-only socket
 episodes suppress connection pushes, and missing/failed detection retains the conservative two-minute debounce. An online push is only sent to answer an earlier offline push, so a
 restart inside the two-minute offline debounce is silent. A
@@ -386,6 +387,7 @@ ID from that pending online push. Other notification categories never accept or 
 | `DELETE` | `/notifications/tokens/:token`   | Bearer | Unregister an FCM token                                                                          |
 | `DELETE` | `/notifications/fids/:fid`       | Bearer | Unregister a Firebase Installation ID                                                            |
 | `POST`   | `/notifications/send`            | Bearer | Forward a notification to the user's opted-in devices. Body `{ category, title, body, collapseKey, data? }` |
+| `POST`   | `/notifications/dismiss`         | Bearer | Take a Sesori notification back on all of the user's devices with a silent push. Body `{ collapseKey }`, the one it was sent with |
 
 **Firebase Installation IDs.** `firebase_messaging` 17 deprecates `getToken` in favour of `register()`. `register()` itself returns nothing; the app receives a Firebase Installation ID (FID) through `onRegistered` and registers that value here instead of an FCM registration token. `register-token` takes exactly one of `token` or `fid`, each a non-empty string; sending both or neither is a 400 `{ "error": "bad_request" }`. Omit the field you do not send — `null` is a 400, as it already is for `deviceId`. Released apps keep sending `token`, and that path is unchanged. Each `deviceTokens` row records its `kind` (`token` or `fid`), and sends use an FCM `fid` message for FID rows and a `token` message for the rest, in the same `sendEach` batch. When FCM reports a FID as `messaging/installation-id-not-registered`, its row is deleted, just as a dead token is.
 

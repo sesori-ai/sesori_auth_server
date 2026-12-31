@@ -42,12 +42,16 @@ describe("Notification routes", () => {
   let deviceTokenRepo: DeviceTokenRepository;
   let activationStateRepo: ActivationStateRepository;
   const sendCalls: SendCall[] = [];
+  const dismissCalls: unknown[] = [];
   const trackerCalls: TrackerCall[] = [];
 
   const notificationServiceMock = {
     sendToUser: async (userId: string, payload: unknown) => {
       sendCalls.push({ userId, payload });
       return { devicesNotified: 2, retryableFailures: 0, outcome: NotificationSendOutcome.Sent };
+    },
+    dismissForUser: async (args: unknown) => {
+      dismissCalls.push(args);
     },
   } as unknown as NotificationService;
 
@@ -70,6 +74,7 @@ describe("Notification routes", () => {
 
   beforeEach(() => {
     sendCalls.length = 0;
+    dismissCalls.length = 0;
     trackerCalls.length = 0;
   });
 
@@ -593,6 +598,20 @@ describe("Notification routes", () => {
       }
     });
 
+    it("keeps the inbox item and its profile in data", async () => {
+      const data = {
+        category: "sesori_inbox",
+        eventType: "inbox_item",
+        inboxItemId: "todo-1",
+        inboxItemKind: "todo",
+        profileId: "profile-1",
+      };
+      const res = await send({ category: "sesori_inbox", priority: "high", data });
+
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(sendCalls[0]?.payload.data, data);
+    });
+
     it("still accepts the retired session_message category from older bridges", async () => {
       sendCalls.length = 0;
       const data = { category: "session_message", eventType: "agent_turn_completed", sessionId: "s-1" };
@@ -620,6 +639,34 @@ describe("Notification routes", () => {
         data,
       });
     });
+  });
+
+  it("POST /notifications/dismiss takes the notification back for the signed-in user only", async () => {
+    const user = await ctx.createUser();
+    const dismiss = (payload: Record<string, unknown>) =>
+      ctx.app.inject({
+        method: "POST",
+        url: "/notifications/dismiss",
+        headers: { authorization: `Bearer ${user.accessToken}` },
+        payload,
+      });
+
+    const res = await dismiss({ collapseKey: "12345" });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json(), { ok: true });
+    assert.deepEqual(dismissCalls, [{ userId: user.userId, collapseKey: "12345" }]);
+    assert.equal(sendCalls.length, 0);
+
+    for (const payload of [{}, { collapseKey: "" }, { collapseKey: null }, { collapseKey: "x".repeat(65) }]) {
+      assert.equal((await dismiss(payload)).statusCode, 400);
+    }
+    const anonymous = await ctx.app.inject({
+      method: "POST",
+      url: "/notifications/dismiss",
+      payload: { collapseKey: "12345" },
+    });
+    assert.equal(anonymous.statusCode, 401);
+    assert.equal(dismissCalls.length, 1);
   });
 
   it("POST /notifications/send returns 401 without auth", async () => {

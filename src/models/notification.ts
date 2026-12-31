@@ -23,6 +23,9 @@ export enum NotificationEventType {
   // Sent by released bridges (v1.16.0) under session_message; see
   // routes/notifications.ts for why it is re-categorised.
   ScheduledTaskRunFailed = "scheduled_task_run_failed",
+  // Set by the server on the silent push of POST /notifications/dismiss. Apps
+  // that don't know it show nothing, since the push has no title or body.
+  NotificationDismissed = "notification_dismissed",
 }
 
 // Priority of a Sesori question page or To-dos item, as the bridge sends it.

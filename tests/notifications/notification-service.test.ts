@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Messaging } from "firebase-admin/messaging";
 import { DeviceTokenKind, NotificationPermission } from "../../src/models/device.js";
-import { NotificationCategory, NotificationSendOutcome } from "../../src/models/notification.js";
+import { InboxPriority, NotificationCategory, NotificationSendOutcome } from "../../src/models/notification.js";
 import type { DeviceTokenRepository } from "../../src/repositories/device-token-repo.js";
 import {
   NotificationService,
@@ -485,5 +485,94 @@ describe("NotificationService", () => {
 
     const message = messaging.calls[0]?.[0] as { data?: Record<string, string> };
     assert.equal(message.data?.agentId, "agent-7");
+  });
+
+  it("flattens the inbox item and its profile into FCM data payload", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "ios", deviceId: "device-a" },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
+    const data = {
+      category: "sesori_inbox",
+      eventType: "inbox_item",
+      inboxItemId: "todo-1",
+      inboxItemKind: "todo",
+      profileId: "profile-1",
+    };
+
+    await service.sendToUser("user-1", {
+      category: NotificationCategory.SesoriInbox,
+      priority: InboxPriority.Urgent,
+      title: "Sesori",
+      body: "A new To-do",
+      collapseKey: "12345",
+      data,
+    });
+
+    const message = messaging.calls[0]?.[0] as { data?: unknown };
+    assert.deepEqual(message.data, data);
+  });
+
+  it("dismisses with a silent push to every device of that user that gets Sesori notifications", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "android", deviceId: "device-a" },
+      {
+        userId: "user-1",
+        token: "fid-b",
+        kind: DeviceTokenKind.InstallationId,
+        platform: "ios",
+        deviceId: "device-b",
+      },
+      { userId: "user-1", token: "token-old-app", platform: "ios" },
+      { userId: "user-2", token: "token-other-user", platform: "ios", deviceId: "device-c" },
+    ]);
+    const messaging = createMockMessaging([{ success: true }, { success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
+
+    await service.dismissForUser({ userId: "user-1", collapseKey: "12345" });
+
+    const silent = {
+      data: { category: "sesori_inbox", eventType: "notification_dismissed", collapseKey: "12345" },
+      android: { collapseKey: "12345" },
+      apns: {
+        headers: { "apns-push-type": "background", "apns-priority": "5" },
+        payload: { aps: { contentAvailable: true } },
+      },
+    };
+    // Exact messages: neither may carry a title or body.
+    assert.deepEqual(messaging.calls, [
+      [
+        { token: "token-a", ...silent },
+        { fid: "fid-b", ...silent },
+      ],
+    ]);
+  });
+
+  it("dismisses nothing without a device, without FCM, or when FCM refuses", async (t) => {
+    const noDevices = createMockMessaging([]);
+    await new NotificationService(
+      createMockDeviceTokenRepo([]).repo,
+      noDevices.messaging,
+      allowAllSettings,
+    ).dismissForUser({ userId: "user-1", collapseKey: "12345" });
+    assert.equal(noDevices.calls.length, 0);
+
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "ios", deviceId: "device-a" },
+    ]);
+    await new NotificationService(tokenRepo.repo, null, allowAllSettings).dismissForUser({
+      userId: "user-1",
+      collapseKey: "12345",
+    });
+
+    const warn = t.mock.method(console, "warn", () => {});
+    const refusing = createMockMessaging([{ success: false, error: { code: "messaging/internal-error" } }]);
+    await new NotificationService(tokenRepo.repo, refusing.messaging, allowAllSettings).dismissForUser({
+      userId: "user-1",
+      collapseKey: "12345",
+    });
+    assert.equal(warn.mock.callCount(), 1);
+    assert.equal(tokenRepo.getStoredTokens().length, 1);
   });
 });

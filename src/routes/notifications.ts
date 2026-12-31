@@ -3,11 +3,13 @@ import { BadRequestError, NotFoundError, UnauthenticatedError } from "../lib/err
 import {
   registerTokenBodySchema,
   sendNotificationBodySchema,
+  dismissNotificationBodySchema,
   bridgeStatusBodySchema,
   unregisterFidParamsSchema,
   type RegisterTokenBody,
   type SendNotificationBody,
   type SendNotificationReply,
+  type DismissNotificationBody,
   type BridgeStatusBody,
   type UnregisterFidParams,
 } from "../models/api.js";
@@ -144,6 +146,23 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
         withLegacyCategoryRemapped({ body: bodyResult.data }),
       );
       return { ok: true, devicesNotified: result.devicesNotified, outcome: result.outcome };
+    },
+  );
+
+  fastify.post<{ Body: DismissNotificationBody; Reply: { ok: true } }>(
+    "/notifications/dismiss",
+    { preHandler: requireAuth },
+    async (request) => {
+      const bodyResult = dismissNotificationBodySchema.safeParse(request.body);
+      if (!bodyResult.success) {
+        throw new BadRequestError({ debugMessage: "Invalid request body", nestedError: bodyResult.error.issues });
+      }
+
+      await notificationService.dismissForUser({
+        userId: getUserId(request),
+        collapseKey: bodyResult.data.collapseKey,
+      });
+      return { ok: true };
     },
   );
 
