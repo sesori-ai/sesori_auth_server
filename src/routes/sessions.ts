@@ -49,7 +49,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRouteOptions> = async (fas
           await activationService.recordBridgeFirstSession({ userId, bridgeId });
         }
       } catch (error) {
-        console.warn("[ActivationService] Failed to record first session", { userId, error });
+        console.warn("[ActivationService] Failed to record first session", { error });
       }
 
       return sessionMetadataService.generateMetadata({

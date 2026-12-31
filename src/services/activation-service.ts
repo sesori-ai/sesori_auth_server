@@ -46,7 +46,6 @@ export class ActivationService {
     const guard = (kind: string, evidenceAt: Date | null): Date | null => {
       if (evidenceAt && accountCreatedAt && evidenceAt < accountCreatedAt) {
         console.warn("[ActivationService] Ignored milestone evidence predating account creation", {
-          userId,
           milestone: kind,
         });
         return null;
@@ -82,7 +81,6 @@ export class ActivationService {
     for (const milestone of milestones) {
       if (milestone.occurredAt) {
         console.log("[ActivationService] Milestone recorded", {
-          userId,
           milestone: milestone.kind,
           occurredAt: milestone.occurredAt,
         });
