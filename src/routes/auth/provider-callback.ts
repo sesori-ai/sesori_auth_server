@@ -354,7 +354,7 @@ export async function handleProviderCallbackAction(params: {
 
   const deletionProof = params.deletionProofService.findByState({ state: stateResult.data });
   if (deletionProof) {
-    return handleDeletionProofAction({
+    return await handleDeletionProofAction({
       reply: params.reply,
       deletionProofService: params.deletionProofService,
       session: deletionProof,

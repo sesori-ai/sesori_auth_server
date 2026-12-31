@@ -305,6 +305,38 @@ describe("deleting an account from the apps", () => {
     assert.equal(await collection(AuthDbCollection.AccountDeletions).countDocuments(), 1);
   });
 
+  it("never says that the account is still there once it is deleted", async () => {
+    const user = await ctx.createUser();
+    const finished = await startInBrowser({ user });
+    const page = await finished.comeBack({ code: user.providerUserId });
+    await finished.press("confirm", readConfirmationToken(page.body));
+    const { deletionPass } = (await finished.status()).json<{ deletionPass: string }>();
+    const failing = await startInBrowser({ user });
+    const refused = await startInBrowser({ user });
+    const cancelling = await startInBrowser({ user });
+    mock.method(AccountPerCodeClient.prototype, "authenticateForDeletion", async () => ({
+      identity: { providerUserId: user.providerUserId, providerUsername: null, email: null },
+      refreshToken: null,
+    }));
+    const token = readConfirmationToken((await cancelling.comeBack({ code: "again" })).body);
+    mock.restoreAll();
+    mock.method(console, "warn", () => undefined);
+    await remove({ user, deletionPass });
+
+    for (const response of [
+      await failing.comeBack({ code: "bad" }),
+      await failing.comeBack({ code: "bad" }),
+      await refused.comeBack({ error: "access_denied" }),
+      await cancelling.press("deny", "0".repeat(64)),
+      await cancelling.press("deny", token),
+      await finished.comeBack({ code: user.providerUserId }),
+    ]) {
+      assert.equal(response.statusCode, 200);
+      assert.ok(response.body.includes("<h1>Account deleted</h1>"), response.body);
+      assert.ok(!response.body.includes("still there") && !response.body.includes("<form"));
+    }
+  });
+
   it("keeps the pass usable when the deletion couldn't be recorded", async () => {
     mock.method(console, "error", () => undefined);
     const user = await ctx.createUser();

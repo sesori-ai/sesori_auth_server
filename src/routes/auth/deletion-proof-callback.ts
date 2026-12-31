@@ -44,20 +44,25 @@ export async function handleDeletionProofRedirect(args: {
         }),
     });
   }
-  return sendCurrentPage({ reply, session });
+  return (await deps.deletionProofService.isDeleted({ session }))
+    ? sendDeletedPage({ reply })
+    : sendCurrentPage({ reply, session });
 }
 
-export function handleDeletionProofAction(args: {
+export async function handleDeletionProofAction(args: {
   reply: FastifyReply;
   deletionProofService: AccountDeletionProofService;
   session: DeletionProofSession;
   confirmationToken: string;
   isConfirmed: boolean;
-}): FastifyReply {
+}): Promise<FastifyReply> {
   const { reply, deletionProofService, session, confirmationToken } = args;
   const isAccepted = args.isConfirmed
     ? deletionProofService.confirm({ session, confirmationToken })
     : deletionProofService.cancel({ session, confirmationToken });
+  if (await deletionProofService.isDeleted({ session })) {
+    return sendDeletedPage({ reply });
+  }
   if (!isAccepted && session.status === DeletionProofStatus.Pending) {
     return sendNotDeletedPage({ reply, statusCode: 400 });
   }
@@ -108,6 +113,15 @@ function sendDeletePage(args: { reply: FastifyReply; session: DeletionProofSessi
       ${renderRequestingDeviceHtml(session, { withoutDevice: (typeLabel) => `Requested on: ${typeLabel}` })}
       ${session.accountName ? `<p>Sesori account: <strong>${escapeHtml(session.accountName)}</strong></p>` : ""}
       <p>Only continue if you just started this on the device above.</p>${button({ action: "confirm", className: "big danger", label: "Delete account" })}${button({ action: "deny", className: "small", label: "Cancel" })}`,
+  });
+}
+
+function sendDeletedPage(args: { reply: FastifyReply }): FastifyReply {
+  return sendPage({
+    ...args,
+    statusCode: 200,
+    title: "Account deleted",
+    body: `<p class="lead">You can close this page.</p>`,
   });
 }
 

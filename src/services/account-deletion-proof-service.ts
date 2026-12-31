@@ -135,6 +135,11 @@ export class AccountDeletionProofService {
     return session && session.expiresAt > this.#clock() ? session : null;
   }
 
+  /** Another proof for the same account may have finished meanwhile, on this device or another one. */
+  isDeleted(args: { session: DeletionProofSession }): Promise<boolean> {
+    return this.#accountDeletionService.isRecorded({ userId: args.session.userId });
+  }
+
   /** The provider sent the person back. A reload repeats the same code, which the provider accepts only once. */
   async handleProviderReturn(args: {
     session: DeletionProofSession;
