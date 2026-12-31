@@ -91,7 +91,7 @@ export class SessionMetadataService {
       !parseResult.data.worktreeName
     ) {
       throw new InternalServerError({
-        debugMessage: `Invalid metadata response: ${rawResponse}`,
+        debugMessage: `Unusable metadata answer: ${parseResult.success ? "a field is empty" : "not the expected JSON"}`,
       });
     }
 
@@ -100,7 +100,7 @@ export class SessionMetadataService {
     const worktreeName = sanitizeBranchName(rawWorktree);
     if (!branchName || !worktreeName) {
       throw new InternalServerError({
-        debugMessage: `Empty after sanitization: branch="${parseResult.data.branchName}" worktree="${parseResult.data.worktreeName}"`,
+        debugMessage: "Unusable metadata answer: a branch or worktree name has no usable characters",
       });
     }
 
