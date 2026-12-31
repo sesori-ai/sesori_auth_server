@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { ObjectId, type Document } from "mongodb";
+import { PushInstallationDeletion } from "../../src/clients/firebase-installations-client.js";
 import type { MongoDbAccessor } from "../../src/db/mongo-db-accessor.js";
 import { productAnalyticsUserKeyFor } from "../../src/lib/product-analytics-user-key.js";
 import { AccountDeletionPart, AccountDeletionStage } from "../../src/models/account-deletion.js";
@@ -58,6 +59,8 @@ describe("AccountDeletionService", () => {
   let repo: AccountDeletionRepository;
   let service: AccountDeletionService;
   let failures: unknown[];
+  let pushFailures: unknown[];
+  let deletePushId: (args: { installationId: string }) => Promise<PushInstallationDeletion>;
   let now: Date;
 
   beforeEach(async () => {
@@ -67,6 +70,8 @@ describe("AccountDeletionService", () => {
     relayConnectionService = new RelayConnectionService({ relay, onCallFailed: () => undefined, retryDelaysMs: [] });
     repo = new AccountDeletionRepository(ctx.dbAccessor);
     failures = [];
+    pushFailures = [];
+    deletePushId = async () => PushInstallationDeletion.Deleted;
     now = new Date("2026-12-31T12:00:00.000Z");
     service = new AccountDeletionService({
       deletionRepo: repo,
@@ -74,7 +79,10 @@ describe("AccountDeletionService", () => {
       userRepo: new UserRepository(ctx.dbAccessor),
       relayConnectionService,
       pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+      pushInstallations: { delete: (args) => deletePushId(args) },
       onPassFailed: ({ error }) => failures.push(error),
+      onPushIdFailed: ({ error }) => pushFailures.push(error),
+      pushTimeoutMs: 50,
       clock: () => now,
     });
   });
@@ -268,6 +276,7 @@ describe("AccountDeletionService", () => {
       database: 0,
       githubCopies: 1,
       statistics: 1,
+      pushIds: 0,
       oldestOpenDays: 3,
     });
 
@@ -348,7 +357,188 @@ describe("AccountDeletionService", () => {
       database: 0,
       githubCopies: 0,
       statistics: 1,
+      pushIds: 0,
       oldestOpenDays: 0,
+    });
+  });
+
+  describe("push ids at Firebase", () => {
+    // Made up: 22 characters, as Firebase's installation ids.
+    const FIRST_ID = "cMadeUpInstallation_01";
+    const SECOND_ID = "dMadeUpInstallation-02";
+    const HOUR_MS = 60 * MINUTE_MS;
+
+    const addDevice = (args: { userId: string; token: string }) =>
+      collection(AuthDbCollection.DeviceTokens).insertOne({ userId: new ObjectId(args.userId), token: args.token });
+
+    it("are deleted before our rows, from both kinds of rows", async () => {
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      await addDevice({ ...user, token: `${SECOND_ID}:rest-of-the-token` });
+      await addDevice({ ...user, token: "not a token of Firebase" });
+      const asked: string[] = [];
+      deletePushId = async ({ installationId }) => {
+        assert.equal((await countOf(user)).deviceTokens, 3);
+        assert.ok((await record()).pushInstallationIds?.includes(installationId), "saved before it is deleted");
+        asked.push(installationId);
+        return PushInstallationDeletion.Deleted;
+      };
+
+      await service.deleteAccount(user);
+
+      assert.deepEqual(asked.sort(), [FIRST_ID, SECOND_ID]);
+      assert.deepEqual((await record()).pushInstallationIds, []);
+      assert.deepEqual(await countOf(user), {});
+      assert.deepEqual([...failures, ...pushFailures], []);
+    });
+
+    it("stay in the record until Firebase confirms, and only then the request can close", async () => {
+      const logged = mock.method(console, "warn", () => undefined);
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      await addDevice({ ...user, token: SECOND_ID });
+      let asked = 0;
+      deletePushId = async ({ installationId }) => {
+        asked += 1;
+        if (installationId === FIRST_ID) {
+          throw new TypeError(`no answer for ${installationId}`);
+        }
+        return PushInstallationDeletion.Deleted;
+      };
+
+      await service.deleteAccount(user);
+      assert.deepEqual(await countOf(user), {}, "Firebase doesn't hold up our own deletion");
+      assert.deepEqual((await record()).pushInstallationIds, [FIRST_ID]);
+      assert.deepEqual(failures, []);
+      assert.equal(pushFailures.length, 1);
+      assert.ok(!JSON.stringify(logged.mock.calls.map((call) => call.arguments)).includes(FIRST_ID));
+
+      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      await service.sweep();
+      assert.equal(asked, 3);
+      const { requestId, stage } = await record();
+      assert.equal(stage, AccountDeletionStage.DatabaseDone);
+      assert.equal((await service.countOpen()).pushIds, 1);
+      await repo.finishPart({ requestId, part: AccountDeletionPart.Statistics, at: now });
+      assert.equal((await record()).closedAt, null);
+
+      now = new Date(now.getTime() + HOUR_MS - MINUTE_MS);
+      await service.sweep();
+      assert.equal(asked, 3, "not before the hour is over");
+      now = new Date(now.getTime() + MINUTE_MS);
+      await service.sweep();
+      assert.equal(asked, 4);
+      assert.deepEqual((await record()).pushInstallationIds, [FIRST_ID]);
+
+      deletePushId = async () => PushInstallationDeletion.Deleted;
+      now = new Date(now.getTime() + HOUR_MS);
+      await service.sweep();
+      const closed = await record();
+      assert.equal(closed.closedAt?.getTime(), now.getTime());
+      assert.ok(!("pushInstallationIds" in closed) && !("pushDeletionConfirmed" in closed) && !("userId" in closed));
+    });
+
+    it("stay in the record while Firebase finds none of them", async () => {
+      const logged = mock.method(console, "warn", () => undefined);
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      await addDevice({ ...user, token: SECOND_ID });
+      deletePushId = async () => PushInstallationDeletion.NotFound;
+
+      await service.deleteAccount(user);
+
+      assert.deepEqual(await countOf(user), {});
+      assert.deepEqual((await record()).pushInstallationIds?.sort(), [FIRST_ID, SECOND_ID]);
+      assert.deepEqual(
+        logged.mock.calls.map((call) => call.arguments[1]),
+        [{ count: 2 }],
+      );
+
+      deletePushId = async ({ installationId }) =>
+        installationId === FIRST_ID ? PushInstallationDeletion.Deleted : PushInstallationDeletion.NotFound;
+      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      await service.sweep();
+      assert.deepEqual((await record()).pushInstallationIds, []);
+    });
+
+    it("can be marked as done by an operator", async () => {
+      mock.method(console, "warn", () => undefined);
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      deletePushId = async () => PushInstallationDeletion.NotFound;
+      await service.deleteAccount(user);
+      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      await service.sweep();
+      const { requestId } = await record();
+      await repo.finishPart({ requestId, part: AccountDeletionPart.Statistics, at: now });
+
+      const lines: string[] = [];
+      const command = (args: string[]) =>
+        runAccountDeletions({
+          args,
+          env: { MONGODB_URI: process.env.MONGODB_URI },
+          print: (line) => lines.push(line),
+        });
+      assert.equal(await command(["list"]), 0);
+      assert.ok(lines[0]?.includes('"openPushIds":1') && !lines[0].includes(FIRST_ID));
+      assert.equal(await command(["done", requestId, "push_ids"]), 0);
+      assert.equal(await command(["done", requestId, "push_ids"]), 0, "a second time changes nothing");
+
+      const closed = await record();
+      assert.ok(closed.closedAt);
+      assert.ok(!("pushInstallationIds" in closed) && !("userId" in closed));
+    });
+
+    it("count as gone when not found after another one was confirmed earlier", async () => {
+      mock.method(console, "warn", () => undefined);
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      await addDevice({ ...user, token: SECOND_ID });
+      deletePushId = async ({ installationId }) => {
+        if (installationId === FIRST_ID) {
+          throw new TypeError("no answer");
+        }
+        return PushInstallationDeletion.Deleted;
+      };
+      await service.deleteAccount(user);
+      deletePushId = async () => PushInstallationDeletion.NotFound;
+
+      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      await service.sweep();
+
+      assert.deepEqual((await record()).pushInstallationIds, []);
+    });
+
+    it("are left alone once another account uses the device", async () => {
+      const user = await ctx.createUser();
+      const other = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      deletePushId = async () => {
+        throw new TypeError("no answer");
+      };
+      mock.method(console, "warn", () => undefined);
+      await service.deleteAccount(user);
+      await addDevice({ ...other, token: `${FIRST_ID}:rest-of-the-token` });
+      deletePushId = async () => assert.fail("asked for the id of another account");
+
+      now = new Date(now.getTime() + 20 * MINUTE_MS);
+      await service.sweep();
+
+      assert.deepEqual((await record()).pushInstallationIds, []);
+      assert.equal(pushFailures.length, 1);
+      assert.equal((await countOf(other)).deviceTokens, 1);
+    });
+
+    it("don't hold up the deletion when Firebase never answers", async () => {
+      mock.method(console, "warn", () => undefined);
+      const user = await ctx.createUser();
+      await addDevice({ ...user, token: FIRST_ID });
+      deletePushId = () => new Promise(() => undefined);
+
+      await service.deleteAccount(user);
+
+      assert.deepEqual(await countOf(user), {});
+      assert.deepEqual((await record()).pushInstallationIds, [FIRST_ID]);
     });
   });
 

@@ -381,6 +381,10 @@ export const accountDeletionSchema = z.object({
   legacyFirebaseUserId: productAnalyticsUserKeySchema.optional(),
   issueReports: z.array(z.object({ reportId: z.string(), githubIssueNumber: z.number().int().nullable() })).optional(),
   resendEmailIds: z.array(z.string()).optional(),
+  /** Push installation ids Firebase has not confirmed as deleted yet. */
+  pushInstallationIds: z.array(z.string()).optional(),
+  /** Firebase confirmed one of the ids, so "not found" for another one means it is gone. */
+  pushDeletionConfirmed: z.boolean().optional(),
 });
 
 export type AccountDeletion = z.infer<typeof accountDeletionSchema>;

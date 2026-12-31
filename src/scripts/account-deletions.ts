@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Lists the open account deletions and marks a part outside the database as done. Prints request ids, issue numbers,
- * report ids and Resend email ids, never an account id or a statistics key.
+ * report ids, Resend email ids and the number of open push ids, never an account id, a push id or a statistics key.
  *
  *   npm run account-deletions -- list
- *   npm run account-deletions -- done <request id> github_copies|statistics
+ *   npm run account-deletions -- done <request id> github_copies|statistics|push_ids
  */
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -28,7 +28,9 @@ export async function runAccountDeletions(input: {
   const command = commandSchema.safeParse(input.args);
   const connectionString = input.env.MONGODB_URI;
   if (!command.success || !connectionString) {
-    input.print("Usage: account-deletions list | done <request id> github_copies|statistics (needs MONGODB_URI)");
+    input.print(
+      "Usage: account-deletions list | done <request id> github_copies|statistics|push_ids (needs MONGODB_URI)",
+    );
     return 1;
   }
 

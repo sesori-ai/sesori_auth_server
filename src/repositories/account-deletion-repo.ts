@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { type Collection, MongoServerError, ObjectId } from "mongodb";
+import { type Collection, type Document, MongoServerError, ObjectId } from "mongodb";
 import type { MongoDbAccessor } from "../db/mongo-db-accessor.js";
 import { InternalServerError } from "../lib/errors.js";
 import {
@@ -24,6 +24,8 @@ export type AccountDeletionWork = {
   stage: AccountDeletionStage;
   userId: string;
   userKey: string;
+  pushInstallationIds: string[];
+  pushDeletionConfirmed: boolean;
 };
 
 /** What an operator needs to finish the parts outside the database. Never the account id. */
@@ -35,6 +37,7 @@ export type OpenAccountDeletion = {
   statisticsDeletedAt: Date | null;
   issueReports: AccountOutsideLinks["issueReports"];
   resendEmailIds: string[];
+  openPushIds: number;
 };
 
 export class AccountDeletionRepository {
@@ -66,6 +69,7 @@ export class AccountDeletionRepository {
       legacyFirebaseUserId: args.keys.legacyFirebaseUserId,
       issueReports: [],
       resendEmailIds: [],
+      pushInstallationIds: [],
     };
     try {
       await this.#collection.insertOne(document, { writeConcern: { w: "majority" } });
@@ -86,7 +90,10 @@ export class AccountDeletionRepository {
   async claimNextDue(args: { now: Date; leaseUntil: Date }): Promise<AccountDeletionWork | null> {
     const document = await this.#collection.findOneAndUpdate(
       {
-        stage: { $in: [AccountDeletionStage.Delete, AccountDeletionStage.CleanUp] },
+        $or: [
+          { stage: { $in: [AccountDeletionStage.Delete, AccountDeletionStage.CleanUp] } },
+          { stage: AccountDeletionStage.DatabaseDone, "pushInstallationIds.0": { $exists: true } },
+        ],
         dueAt: { $lte: args.now },
         claimedUntil: { $lt: args.now },
       },
@@ -104,10 +111,31 @@ export class AccountDeletionRepository {
         $addToSet: {
           issueReports: { $each: args.links.issueReports },
           resendEmailIds: { $each: args.links.resendEmailIds },
+          pushInstallationIds: { $each: args.links.pushInstallationIds },
         },
       },
       { writeConcern: { w: "majority" } },
     );
+  }
+
+  async removePushInstallations(args: {
+    id: ObjectId;
+    installationIds: readonly string[];
+    isConfirmed: boolean;
+  }): Promise<void> {
+    await this.#collection.updateOne(
+      { _id: args.id },
+      {
+        $pull: { pushInstallationIds: { $in: [...args.installationIds] } },
+        $set: { pushDeletionConfirmed: args.isConfirmed },
+      },
+    );
+  }
+
+  /** After a pass over the push ids of a request that is otherwise done: the next try, or the end. */
+  async finishPushPass(args: { id: ObjectId; retryAt: Date; at: Date }): Promise<void> {
+    await this.#collection.updateOne({ _id: args.id }, { $set: { dueAt: args.retryAt, claimedUntil: RELEASED_LEASE } });
+    await this.#closeIfDone({ filter: { _id: args.id }, at: args.at });
   }
 
   async scheduleCleanUp(args: { id: ObjectId; dueAt: Date }): Promise<void> {
@@ -117,10 +145,10 @@ export class AccountDeletionRepository {
     );
   }
 
-  async finishDatabase(args: { id: ObjectId; at: Date }): Promise<void> {
+  async finishDatabase(args: { id: ObjectId; at: Date; pushRetryAt: Date }): Promise<void> {
     await this.#collection.updateOne(
       { _id: args.id, stage: AccountDeletionStage.CleanUp },
-      { $set: { stage: AccountDeletionStage.DatabaseDone, claimedUntil: RELEASED_LEASE } },
+      { $set: { stage: AccountDeletionStage.DatabaseDone, dueAt: args.pushRetryAt, claimedUntil: RELEASED_LEASE } },
     );
     // Without reports there are no GitHub copies to delete.
     await this.#collection.updateOne(
@@ -134,31 +162,43 @@ export class AccountDeletionRepository {
    * a report. With the last part done the record drops the account id and every key.
    */
   async finishPart(args: { requestId: string; part: AccountDeletionPart; at: Date }): Promise<boolean> {
-    const field = doneField({ part: args.part });
     const marked = await this.#collection.updateOne(
       { requestId: args.requestId, stage: AccountDeletionStage.DatabaseDone },
-      [{ $set: { [field]: { $ifNull: [`$${field}`, args.at] } } }],
+      [{ $set: doneUpdate({ part: args.part, at: args.at }) }],
     );
     if (marked.matchedCount === 0) {
       return false;
     }
+    await this.#closeIfDone({ filter: { requestId: args.requestId }, at: args.at });
+    return true;
+  }
+
+  async #closeIfDone(args: { filter: { _id: ObjectId } | { requestId: string }; at: Date }): Promise<void> {
     await this.#collection.updateOne(
       {
-        requestId: args.requestId,
+        ...args.filter,
         closedAt: null,
+        pushInstallationIds: { $size: 0 },
         githubCopiesDeletedAt: { $ne: null },
         statisticsDeletedAt: { $ne: null },
       },
       {
         $set: { closedAt: args.at },
-        $unset: { userId: "", userKey: "", legacyFirebaseUserId: "", issueReports: "", resendEmailIds: "" },
+        $unset: {
+          userId: "",
+          userKey: "",
+          legacyFirebaseUserId: "",
+          issueReports: "",
+          resendEmailIds: "",
+          pushInstallationIds: "",
+          pushDeletionConfirmed: "",
+        },
       },
     );
-    return true;
   }
 
   async listOpen(): Promise<OpenAccountDeletion[]> {
-    const documents = await this.#collection.find({ closedAt: null }).sort({ requestedAt: 1 }).toArray();
+    const documents = await this.#findOpen();
     return documents.map((document) => ({
       requestId: document.requestId,
       stage: document.stage,
@@ -167,7 +207,12 @@ export class AccountDeletionRepository {
       statisticsDeletedAt: document.statisticsDeletedAt,
       issueReports: document.issueReports ?? [],
       resendEmailIds: document.resendEmailIds ?? [],
+      openPushIds: document.pushInstallationIds?.length ?? 0,
     }));
+  }
+
+  #findOpen(): Promise<AccountDeletion[]> {
+    return this.#collection.find({ closedAt: null }).sort({ requestedAt: 1 }).toArray();
   }
 
   /** The saved statistics keys of an open request, for the warehouse. */
@@ -184,24 +229,28 @@ export class AccountDeletionRepository {
   }
 
   async countOpen(args: { now: Date }): Promise<OpenAccountDeletionsReply> {
-    const open = await this.listOpen();
+    const open = await this.#findOpen();
     const oldest = open[0];
     return {
       open: open.length,
       database: open.filter((request) => request.stage !== AccountDeletionStage.DatabaseDone).length,
       githubCopies: open.filter((request) => request.githubCopiesDeletedAt === null).length,
       statistics: open.filter((request) => request.statisticsDeletedAt === null).length,
+      pushIds: open.filter((request) => (request.pushInstallationIds ?? []).length > 0).length,
       oldestOpenDays: oldest ? Math.floor((args.now.getTime() - oldest.requestedAt.getTime()) / DAY_MS) : null,
     };
   }
 }
 
-function doneField(args: { part: AccountDeletionPart }): "githubCopiesDeletedAt" | "statisticsDeletedAt" {
+function doneUpdate(args: { part: AccountDeletionPart; at: Date }): Document {
   switch (args.part) {
     case AccountDeletionPart.GithubCopies:
-      return "githubCopiesDeletedAt";
+      return { githubCopiesDeletedAt: { $ifNull: ["$githubCopiesDeletedAt", args.at] } };
     case AccountDeletionPart.Statistics:
-      return "statisticsDeletedAt";
+      return { statisticsDeletedAt: { $ifNull: ["$statisticsDeletedAt", args.at] } };
+    case AccountDeletionPart.PushIds:
+      // A closed request has no push ids any more, and stays that way.
+      return { pushInstallationIds: { $cond: [{ $eq: ["$closedAt", null] }, [], "$$REMOVE"] } };
   }
 }
 
@@ -214,5 +263,7 @@ function toWork(document: AccountDeletion): AccountDeletionWork {
     stage: document.stage,
     userId: document.userId.toHexString(),
     userKey: document.userKey,
+    pushInstallationIds: document.pushInstallationIds ?? [],
+    pushDeletionConfirmed: document.pushDeletionConfirmed ?? false,
   };
 }

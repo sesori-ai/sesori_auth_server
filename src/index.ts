@@ -3,6 +3,7 @@ import * as admin from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 import { AppleClient } from "./clients/auth/apple-client.js";
 import { GithubClient } from "./clients/auth/github-client.js";
+import { FirebaseInstallationsClient } from "./clients/firebase-installations-client.js";
 import { GithubIssuesClient } from "./clients/github-issues-client.js";
 import { GoogleClient } from "./clients/auth/google-client.js";
 import { OpenAIClient } from "./clients/openai-client.js";
@@ -185,6 +186,8 @@ async function main() {
     userRepo,
     relayConnectionService,
     pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
+    pushInstallations: new FirebaseInstallationsClient(),
+    onPushIdFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.PushIdDeletion, ...args }),
     onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
   });
   const activationService = new ActivationService({

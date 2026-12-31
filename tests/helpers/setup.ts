@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import type { FastifyInstance } from "fastify";
 import { ObjectId } from "mongodb";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import { PushInstallationDeletion } from "../../src/clients/firebase-installations-client.js";
 import { GithubClient } from "../../src/clients/auth/github-client.js";
 import { GoogleClient } from "../../src/clients/auth/google-client.js";
 import type { OAuthClient } from "../../src/clients/auth/oauth-client.js";
@@ -291,6 +292,8 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     userRepo,
     relayConnectionService,
     pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+    pushInstallations: { delete: async () => PushInstallationDeletion.Deleted },
+    onPushIdFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.PushIdDeletion, ...args }),
     onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
   });
   const bridgeService =

@@ -14,6 +14,8 @@ export enum AccountDeletionStage {
 export enum AccountDeletionPart {
   GithubCopies = "github_copies",
   Statistics = "statistics",
+  /** Only an operator marks this one, when Firebase found none of the ids although the server has the permission. */
+  PushIds = "push_ids",
 }
 
 /** Counts only: no request id, account or key. */
@@ -24,6 +26,8 @@ export const openAccountDeletionsReplySchema = z.object({
   database: z.number().int(),
   githubCopies: z.number().int(),
   statistics: z.number().int(),
+  /** Requests with push ids Firebase has not confirmed as deleted; the server keeps trying. */
+  pushIds: z.number().int(),
   /** Full days since the oldest open request, null without one. */
   oldestOpenDays: z.number().int().nullable(),
 });

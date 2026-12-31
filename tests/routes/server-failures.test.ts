@@ -182,6 +182,7 @@ describe("server failure counts", () => {
       database: 1,
       githubCopies: 1,
       statistics: 1,
+      pushIds: 0,
       oldestOpenDays: 0,
     });
   });

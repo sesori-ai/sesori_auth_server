@@ -1,3 +1,4 @@
+import { type PushInstallationDeleter, PushInstallationDeletion } from "../clients/firebase-installations-client.js";
 import { safeErrorType } from "../lib/errors.js";
 import { legacyFirebaseAnalyticsUserIdFor, productAnalyticsUserKeyFor } from "../lib/product-analytics-user-key.js";
 import { AccountDeletionStage, type OpenAccountDeletionsReply } from "../models/account-deletion.js";
@@ -12,6 +13,9 @@ const LEASE_MS = 5 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 // An access token can still write until it expires. The second clean-up comes after the last one did.
 const CLEAN_UP_DELAY_MS = ACCESS_TOKEN_TTL_SECONDS * 1000 + 5 * 60 * 1000;
+// The app waits for the first pass, so Firebase may not hold it up. What it missed is tried again later.
+const PUSH_DELETE_TIMEOUT_MS = 5_000;
+const PUSH_RETRY_DELAY_MS = 60 * 60 * 1000;
 
 /**
  * Deletes an account. The deletion is recorded first, with the statistics keys, because they need the account id. Every
@@ -23,7 +27,10 @@ export class AccountDeletionService {
   readonly #userRepo: UserRepository;
   readonly #relayConnectionService: RelayConnectionService;
   readonly #pseudonymizationKey: Uint8Array;
+  readonly #pushInstallations: PushInstallationDeleter;
   readonly #onPassFailed: (args: { error: unknown }) => void;
+  readonly #onPushIdFailed: (args: { error: unknown }) => void;
+  readonly #pushTimeoutMs: number;
   readonly #clock: () => Date;
   readonly #running = new Set<Promise<void>>();
   #sweepTimer: NodeJS.Timeout | null = null;
@@ -36,7 +43,10 @@ export class AccountDeletionService {
     userRepo: UserRepository;
     relayConnectionService: RelayConnectionService;
     pseudonymizationKey: Uint8Array;
+    pushInstallations: PushInstallationDeleter;
     onPassFailed: (args: { error: unknown }) => void;
+    onPushIdFailed: (args: { error: unknown }) => void;
+    pushTimeoutMs?: number;
     clock?: () => Date;
   }) {
     this.#deletionRepo = deps.deletionRepo;
@@ -44,7 +54,10 @@ export class AccountDeletionService {
     this.#userRepo = deps.userRepo;
     this.#relayConnectionService = deps.relayConnectionService;
     this.#pseudonymizationKey = deps.pseudonymizationKey;
+    this.#pushInstallations = deps.pushInstallations;
     this.#onPassFailed = deps.onPassFailed;
+    this.#onPushIdFailed = deps.onPushIdFailed;
+    this.#pushTimeoutMs = deps.pushTimeoutMs ?? PUSH_DELETE_TIMEOUT_MS;
     this.#clock = deps.clock ?? (() => new Date());
   }
 
@@ -127,8 +140,20 @@ export class AccountDeletionService {
   }
 
   async #pass(args: { work: AccountDeletionWork }): Promise<void> {
-    const { id, stage, userId, userKey } = args.work;
+    const { id, stage, userId, userKey, pushInstallationIds, pushDeletionConfirmed } = args.work;
     const account = { userId, userKey };
+    const nextPushRetry = () => new Date(this.#clock().getTime() + PUSH_RETRY_DELAY_MS);
+
+    if (stage === AccountDeletionStage.DatabaseDone) {
+      await this.#deletePushInstallations({
+        id,
+        userId,
+        installationIds: pushInstallationIds,
+        wasConfirmed: pushDeletionConfirmed,
+      });
+      await this.#deletionRepo.finishPushPass({ id, retryAt: nextPushRetry(), at: this.#clock() });
+      return;
+    }
 
     if (stage === AccountDeletionStage.Delete) {
       await this.#userRepo.incrementTokenVersion(userId);
@@ -139,6 +164,12 @@ export class AccountDeletionService {
 
     const links = await this.#dataRepo.findOutsideLinks({ userId });
     await this.#deletionRepo.addOutsideLinks({ id, links });
+    await this.#deletePushInstallations({
+      id,
+      userId,
+      installationIds: [...new Set([...pushInstallationIds, ...links.pushInstallationIds])],
+      wasConfirmed: pushDeletionConfirmed,
+    });
     await this.#dataRepo.deleteAll({ account, savedReportIds: links.issueReports.map((report) => report.reportId) });
 
     const now = this.#clock();
@@ -147,15 +178,72 @@ export class AccountDeletionService {
         await this.#deletionRepo.scheduleCleanUp({ id, dueAt: new Date(now.getTime() + CLEAN_UP_DELAY_MS) });
         return;
       case AccountDeletionStage.CleanUp:
-        await this.#deletionRepo.finishDatabase({ id, at: now });
-        return;
-      case AccountDeletionStage.DatabaseDone:
+        await this.#deletionRepo.finishDatabase({ id, at: now, pushRetryAt: nextPushRetry() });
         return;
     }
+  }
+
+  /** Never throws for Firebase: an id it did not confirm stays in the record for the next try. */
+  async #deletePushInstallations(args: {
+    id: AccountDeletionWork["id"];
+    userId: string;
+    installationIds: readonly string[];
+    wasConfirmed: boolean;
+  }): Promise<void> {
+    if (args.installationIds.length === 0) {
+      return;
+    }
+    // Another account may have signed in on the device since. The id is that account's now, so leave it at Firebase.
+    const ofOthers = await this.#dataRepo.findPushInstallationsOfOthers(args);
+    const deleted: string[] = [];
+    const notFound: string[] = [];
+    await Promise.all(
+      args.installationIds
+        .filter((installationId) => !ofOthers.includes(installationId))
+        .map(async (installationId) => {
+          try {
+            const outcome = await withTimeout({
+              work: this.#pushInstallations.delete({ installationId }),
+              timeoutMs: this.#pushTimeoutMs,
+            });
+            (outcome === PushInstallationDeletion.Deleted ? deleted : notFound).push(installationId);
+          } catch (error) {
+            console.warn("[AccountDeletion] Push id not deleted yet", { errorType: safeErrorType({ error }) });
+            this.#onPushIdFailed({ error });
+          }
+        }),
+    );
+    // Google may answer "not found" to a caller without the permission. Only a confirmed deletion of one of the
+    // account's ids shows that the answer can be believed.
+    const isConfirmed = args.wasConfirmed || deleted.length > 0;
+    if (!isConfirmed && notFound.length > 0) {
+      console.warn("[AccountDeletion] Firebase found none of the push ids, trying again later", {
+        count: notFound.length,
+      });
+    }
+    await this.#deletionRepo.removePushInstallations({
+      id: args.id,
+      installationIds: [...ofOthers, ...deleted, ...(isConfirmed ? notFound : [])],
+      isConfirmed,
+    });
   }
 
   #reportFailure(args: { error: unknown }): void {
     console.error("[AccountDeletion] Pass failed, the sweep tries again", { errorType: safeErrorType(args) });
     this.#onPassFailed(args);
+  }
+}
+
+async function withTimeout<T>(args: { work: Promise<T>; timeoutMs: number }): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      args.work,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Timed out")), args.timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }

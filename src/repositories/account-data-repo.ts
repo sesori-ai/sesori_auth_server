@@ -1,7 +1,7 @@
-import { ObjectId, type Document, type Filter } from "mongodb";
+import { type Collection, type Document, type Filter, ObjectId } from "mongodb";
 import type { MongoDbAccessor } from "../db/mongo-db-accessor.js";
 import { InternalServerError } from "../lib/errors.js";
-import type { IssueReport, OptionalEmailSend } from "../models/documents.js";
+import type { DeviceToken, IssueReport, OptionalEmailSend } from "../models/documents.js";
 import {
   ACCOUNT_DATA_RULES,
   AccountDataKey,
@@ -15,7 +15,11 @@ import { AuthDbCollection, MongoDbDatabase } from "../types/mongo.js";
 export type AccountOutsideLinks = {
   issueReports: { reportId: string; githubIssueNumber: number | null }[];
   resendEmailIds: string[];
+  pushInstallationIds: string[];
 };
+
+// A registration token starts with the installation id: "<id>:<rest>". A row for an installation id holds only the id.
+const PUSH_INSTALLATION_ID_PATTERN = /^([A-Za-z0-9_-]{22})(?::|$)/;
 
 type AccountKeys = { userId: string; userKey: string };
 
@@ -40,7 +44,7 @@ export class AccountDataRepository {
 
   async findOutsideLinks(args: { userId: string }): Promise<AccountOutsideLinks> {
     const filter = { userId: toObjectId(args.userId) };
-    const [reports, sends] = await Promise.all([
+    const [reports, sends, devices] = await Promise.all([
       this.#accessor
         .getCollection<IssueReport>(MongoDbDatabase.Auth, AuthDbCollection.IssueReports)
         .find(filter, { projection: { githubIssueNumber: 1 } })
@@ -49,6 +53,9 @@ export class AccountDataRepository {
         .getCollection<OptionalEmailSend>(MongoDbDatabase.Auth, AuthDbCollection.OptionalEmailSends)
         .find(filter, { projection: { providerEmailId: 1 } })
         .toArray(),
+      this.#deviceTokens()
+        .find(filter, { projection: { token: 1 } })
+        .toArray(),
     ]);
     return {
       issueReports: reports.map((report) => ({
@@ -56,7 +63,26 @@ export class AccountDataRepository {
         githubIssueNumber: report.githubIssueNumber,
       })),
       resendEmailIds: sends.flatMap((send) => (send.providerEmailId === undefined ? [] : [send.providerEmailId])),
+      pushInstallationIds: devices.flatMap(({ token }) => PUSH_INSTALLATION_ID_PATTERN.exec(token)?.[1] ?? []),
     };
+  }
+
+  /** The ids that another account on the same device uses by now. */
+  async findPushInstallationsOfOthers(args: { userId: string; installationIds: readonly string[] }): Promise<string[]> {
+    const others = await this.#deviceTokens()
+      .find(
+        {
+          userId: { $ne: toObjectId(args.userId) },
+          $or: args.installationIds.map((id) => ({ token: { $regex: `^${id}(:|$)` } })),
+        },
+        { projection: { token: 1 } },
+      )
+      .toArray();
+    return args.installationIds.filter((id) => others.some(({ token }) => token.startsWith(id)));
+  }
+
+  #deviceTokens(): Collection<DeviceToken> {
+    return this.#accessor.getCollection<DeviceToken>(MongoDbDatabase.Auth, AuthDbCollection.DeviceTokens);
   }
 
   /** Deletes every document of the account, `users` last. Only the issue reports in `savedReportIds` go. */
