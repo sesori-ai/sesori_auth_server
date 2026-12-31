@@ -1035,8 +1035,9 @@ BigQuery identity exist.
 
 Account deletion is a manual operator process for a verified request. One run saves the keys that lead to the account's
 data in other systems, then deletes the sign-ins, the remaining documents and the `users` document, in that order. A
-second run at least 20 minutes later removes what a still-valid access token (15 minutes) wrote in between. The analytics
-and GitHub parts follow with the saved keys.
+second run at least 40 minutes after the first one ended removes what was written in between: an access token is valid
+for 15 minutes, and a voice session started with it saves its usage up to 15 minutes later. The analytics and GitHub
+parts follow with the saved keys.
 
 The account's data in the `oauth` database, in deletion order:
 
@@ -1139,7 +1140,7 @@ function deleteAccount() {
 2. **First run.** `deleteAccount()` saves the keys, then deletes everything in the order of the table, the `users` document
    last. From then on no refresh token of the account is accepted. `count()` must show only zeros. If the run stopped or
    something is left, run it again: the keys file only grows.
-3. **Second run.** At least 20 minutes later, run `deleteAccount()` and `count()` again. Only zeros may remain. If
+3. **Second run.** At least 40 minutes later, run `deleteAccount()` and `count()` again. Only zeros may remain. If
    `checkSecret()` can't compare any more, the result from the first run counts, as long as `userKey` is the same on every
    line of the keys file.
 
