@@ -1106,22 +1106,25 @@ function checkSecret() {
 function saveKeys() {
   const reports = oauth.issueReports.find({ userId }, { githubIssueNumber: 1 }).toArray()
   const emails = oauth.optionalEmailSends.find({ userId }, { _id: 0, providerEmailId: 1 }).toArray()
+  const devices = oauth.deviceTokens.find({ userId }, { token: 1 }).toArray()
   const entry = {
     userKey: keyFor(id),
     legacyFirebaseUserId: createHash("sha256").update(id, "utf8").digest("hex"),
     issueReports: reports.map((report) => ({ id: report._id.toString(), issue: report.githubIssueNumber })),
     resendEmails: emails.map((email) => email.providerEmailId),
+    // A push id, or a registration token that starts with one: "<push id>:<rest>".
+    pushIds: devices.flatMap((device) => /^([\w-]{22})(?::|$)/.exec(device.token)?.[1] ?? []),
   }
   fs.appendFileSync(process.env.KEYS_FILE, JSON.stringify(entry) + "\n", { mode: 0o600 })
-  return reports.map((report) => report._id)
+  return { issueReports: reports.map((report) => report._id), deviceTokens: devices.map((device) => device._id) }
 }
 
 function deleteAccount() {
   print(checkSecret())
-  const savedReports = saveKeys()
+  const saved = saveKeys()
   for (const [name, filter] of targets) {
-    // A report that arrives meanwhile isn't in the keys file yet, so it stays for the next run.
-    const only = name === "issueReports" ? { ...filter, _id: { $in: savedReports } } : filter
+    // What arrives meanwhile isn't in the keys file yet, so it stays for the next run.
+    const only = saved[name] ? { ...filter, _id: { $in: saved[name] } } : filter
     print(name, oauth.getCollection(name).deleteMany(only).deletedCount)
   }
 }
@@ -1154,7 +1157,12 @@ function deleteAccount() {
    platform's privacy deletion for the request id, first as a dry run and then for real. If it reports `retryable` with
    `auth_export_not_ready`, run it again after the next export. The recurring sweep doesn't start a new request by itself.
    This part is done when a repeated run reports `already_completed`.
-4. **Delete the keys file** once all parts that need it are done.
+4. **Push ids at Google.** The next day, delete every saved push id with `deleteInstallation(<push id>)` from
+   `firebase-admin/installations`. The caller needs the permission `firebaseinstallations.instances.delete`. The errors
+   `404` and `409` mean that an id is already gone. If the first run deletes none although there are saved ids, stop and
+   keep the keys file: Google may answer `404` to a caller without the permission. Then run it again: this second run
+   must delete 0.
+5. **Delete the keys file** once all parts that need it are done.
 
 Other systems:
 
@@ -1162,7 +1170,7 @@ Other systems:
 | --- | --- |
 | Resend | Look up the saved email ids and remove what Resend allows to be removed |
 | Singular and ad platform customer lists | Remove the account's identifiers and address, or request their removal |
-| Firebase | Push registrations are deleted with `deviceTokens`; crash reports expire |
+| Firebase | Push ids: see step 4 above. Crash reports expire |
 | Support mailbox | Delete the conversations once the request is closed |
 | Server and relay logs | They can contain account ids, and expire |
 | Database backups | They expire. After restoring one, repeat the deletions made since it was taken |
