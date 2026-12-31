@@ -25,6 +25,7 @@ import {
   type OAuthPendingInitReply,
 } from "../../models/api.js";
 import { PendingAuthStore, type PendingAuthSession } from "../../services/pending-auth-store.js";
+import type { Config } from "../../config.js";
 import { OAuthProviderName } from "../../types/oauth.js";
 
 const SESSION_TOKEN_HEADER = "x-sesori-session-token";
@@ -57,6 +58,16 @@ export function parseSessionTokenHeader(value: string | string[] | undefined): s
   return token.toLowerCase();
 }
 
+/** A fresh PKCE verifier with its challenge (SHA-256, base64url), and the state the provider sends back. */
+export function createOAuthSecrets(): { pkceVerifier: string; codeChallenge: string; state: string } {
+  const pkceVerifier = crypto.randomBytes(PKCE_VERIFIER_BYTE_LENGTH).toString("base64url");
+  return {
+    pkceVerifier,
+    codeChallenge: crypto.createHash("sha256").update(pkceVerifier).digest("base64url"),
+    state: crypto.randomBytes(STATE_BYTE_LENGTH).toString("hex"),
+  };
+}
+
 /**
  * Generates a fresh PKCE verifier + state and creates a pending session keyed
  * by the hashed session token. Returns the session record and the code
@@ -69,9 +80,7 @@ export function createPendingOAuthInit(params: {
   clientType?: OAuthClientType;
   device?: DeviceInfo;
 }): { session: PendingAuthSession; codeChallenge: string } {
-  const pkceVerifier = crypto.randomBytes(PKCE_VERIFIER_BYTE_LENGTH).toString("base64url");
-  const codeChallenge = crypto.createHash("sha256").update(pkceVerifier).digest("base64url");
-  const state = crypto.randomBytes(STATE_BYTE_LENGTH).toString("hex");
+  const { pkceVerifier, codeChallenge, state } = createOAuthSecrets();
 
   const session = params.pendingAuthStore.createSession({
     tokenHash: PendingAuthStore.hashToken(params.sessionToken),
@@ -96,6 +105,54 @@ export function createOAuthPendingInitReply(params: {
     userCode: params.session.userCode,
     expiresIn: Math.max(0, Math.ceil((params.session.expiresAt.getTime() - Date.now()) / 1000)),
   };
+}
+
+/** The provider page a pending sign-in opens. It returns to our own callback, never to the app. */
+export function buildProviderAuthUrl(args: {
+  config: Config;
+  provider: OAuthProviderName;
+  state: string;
+  codeChallenge: string;
+  /** Lets the person pick another account than the one the browser is signed in with. */
+  choosesAccount?: boolean;
+}): URL {
+  const { config, provider } = args;
+  const withCommonParams = (url: string, params: Record<string, string>): URL => {
+    const authUrl = new URL(url);
+    for (const [name, value] of Object.entries({
+      redirect_uri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, provider),
+      state: args.state,
+      code_challenge: args.codeChallenge,
+      code_challenge_method: "S256",
+      ...params,
+    })) {
+      authUrl.searchParams.set(name, value);
+    }
+    return authUrl;
+  };
+
+  switch (provider) {
+    case OAuthProviderName.Github:
+      return withCommonParams("https://github.com/login/oauth/authorize", {
+        client_id: config.GITHUB_CLIENT_ID,
+        scope: "read:user",
+        ...(args.choosesAccount ? { prompt: "select_account" } : {}),
+      });
+    case OAuthProviderName.Google:
+      return withCommonParams("https://accounts.google.com/o/oauth2/v2/auth", {
+        client_id: config.GOOGLE_CLIENT_ID,
+        response_type: "code",
+        scope: "openid profile email",
+        ...(args.choosesAccount ? { prompt: "select_account" } : { access_type: "offline", prompt: "consent" }),
+      });
+    case OAuthProviderName.Apple:
+      return withCommonParams("https://appleid.apple.com/auth/authorize", {
+        client_id: config.APPLE_CLIENT_ID,
+        response_type: "code",
+        scope: "name email",
+        response_mode: "form_post",
+      });
+  }
 }
 
 /**

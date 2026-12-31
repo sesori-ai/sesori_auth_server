@@ -48,7 +48,7 @@ export const tokenRoutes: FastifyPluginAsync<TokenRouteOptions> = async (fastify
       throw new NotFoundError({ debugMessage: "User not found" });
     }
 
-    return { user: profile, bridges };
+    return { user: profile, bridges, accountDeletion: true };
   });
 
   fastify.post<{ Body: void; Reply: SuccessReply }>("/auth/logout", { preHandler: requireAuth }, async (request) => {

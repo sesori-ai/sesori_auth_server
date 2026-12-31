@@ -12,8 +12,15 @@ export abstract class OAuthClient {
   protected abstract readonly tokenEndpoint: string;
 
   async authenticate(params: OAuthExchangeParams): Promise<OAuthIdentity> {
+    return (await this.authenticateForDeletion(params)).identity;
+  }
+
+  /** Also returns what is needed to revoke Sesori's access at the provider, when it offers that. */
+  async authenticateForDeletion(
+    params: OAuthExchangeParams,
+  ): Promise<{ identity: OAuthIdentity; refreshToken: string | null }> {
     const tokens = await this.exchangeCode(params);
-    return this.resolveIdentity(tokens, params);
+    return { identity: await this.resolveIdentity(tokens, params), refreshToken: tokens.refreshToken ?? null };
   }
 
   protected abstract exchangeCode(params: OAuthExchangeParams): Promise<OAuthTokens>;

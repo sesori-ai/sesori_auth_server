@@ -13,10 +13,12 @@ import type {
   AuthTokensReply,
   OAuthPendingInitReply,
 } from "../../models/api.js";
+import type { AccountDeletionProofService } from "../../services/account-deletion-proof-service.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
 import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
+  buildProviderAuthUrl,
   createOAuthPendingInitReply,
   createPendingOAuthInit,
   getProviderCallbackRedirectUri,
@@ -45,10 +47,12 @@ export type GithubRouteOptions = {
   githubClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
+  deletionProofService: AccountDeletionProofService;
 };
 
 export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, githubClient, pendingAuthStore, signInStepService } = opts;
+  const { config, authService, stateStore, githubClient, pendingAuthStore, signInStepService, deletionProofService } =
+    opts;
 
   fastify.get<{ Querystring: OAuthInitQuery; Reply: OAuthInitReply }>("/auth/github", async (request) => {
     const queryResult = githubInitQuerySchema.safeParse(request.query);
@@ -88,16 +92,12 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
       device,
     });
 
-    const authUrl = new URL("https://github.com/login/oauth/authorize");
-    authUrl.searchParams.set("client_id", config.GITHUB_CLIENT_ID);
-    authUrl.searchParams.set(
-      "redirect_uri",
-      getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Github),
-    );
-    authUrl.searchParams.set("scope", "read:user");
-    authUrl.searchParams.set("state", session.state);
-    authUrl.searchParams.set("code_challenge", codeChallenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
+    const authUrl = buildProviderAuthUrl({
+      config,
+      provider: OAuthProviderName.Github,
+      state: session.state,
+      codeChallenge,
+    });
 
     return createOAuthPendingInitReply({ session, authUrl });
   });
@@ -142,6 +142,7 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
         authService,
         pendingAuthStore,
         signInStepService,
+        deletionProofService,
         clientId: config.GITHUB_CLIENT_ID,
         clientSecret: config.GITHUB_CLIENT_SECRET,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Github),
@@ -154,5 +155,6 @@ export const githubRoutes: FastifyPluginAsync<GithubRouteOptions> = async (fasti
     authService,
     pendingAuthStore,
     signInStepService,
+    deletionProofService,
   });
 };

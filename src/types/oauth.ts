@@ -25,4 +25,6 @@ export type OAuthIdentity = {
 
 export type OAuthTokens = {
   token: string;
+  /** Only Apple's, and only used to revoke it. Never stored. */
+  refreshToken?: string;
 };

@@ -100,7 +100,7 @@ the flow if polling then reports `expired`.
 | Method | Path               | Auth   | Description                                                     |
 | ------ | ------------------ | ------ | --------------------------------------------------------------- |
 | `POST` | `/auth/refresh`    | No     | Refresh access token (requires `refreshToken` body)             |
-| `GET`  | `/auth/me`         | Bearer | Get current user profile + registered `bridges[]`               |
+| `GET`  | `/auth/me`         | Bearer | Get current user profile + registered `bridges[]`, and `accountDeletion: true` |
 | `POST` | `/auth/logout`     | Bearer | Sign out everywhere (increments token version; old refresh tokens are rejected, open relay connections close). An app that signs out only its own device doesn't call it |
 | `POST` | `/auth/revoke`     | Bearer | Sign out everywhere, as above, and soft-revoke all registered bridges |
 | `GET`  | `/auth/public-key` | No     | Get RS256 public key (PEM) — used by relay for JWT verification |
@@ -343,7 +343,30 @@ counter 30 days after its day.
 
 ### Account deletions
 
-`AccountDeletionService` deletes an account in passes that can run twice:
+The apps delete an account in two steps: one of three proofs gives a deletion pass, and the pass deletes the account.
+Every route needs the access token of the account. `GET /auth/me` answers `"accountDeletion": true`, so an app can tell
+that these routes exist.
+
+| Method | Path | Body | Success |
+|--------|------|------|---------|
+| `POST` | `/auth/account-deletion/browser` | `{ "clientType", "device"? }`, with a new `X-Sesori-Session-Token` | `{ "authUrl", "expiresIn" }` |
+| `GET`  | `/auth/account-deletion/browser/status` | same `X-Sesori-Session-Token` | Long poll: `{ "status": "pending" \| "complete" \| "different_account" \| "denied" \| "expired" \| "error" }`; `complete` carries `deletionPass` and `expiresIn` |
+| `POST` | `/auth/account-deletion/apple` | `{ "idToken", "nonce", "authorizationCode"? }` from the system sheet | `{ "deletionPass", "expiresIn" }` |
+| `POST` | `/auth/account-deletion/password` | `{ "password" }`, at most 5 a minute per account | `{ "deletionPass", "expiresIn" }` |
+| `POST` | `/auth/account-deletion` | `{ "deletionPass" }` | `{ "status": "deleted", "appleAccess": "removed" \| "not_removed" \| "not_applicable" }` |
+
+- **Refusals:** `409 browser_proof_unavailable` (an email account), `409 different_account`, `403 proof_rejected` and
+  `403 deletion_pass_invalid`. `401` only ever means the access token.
+- **The pass** is valid for 10 minutes, for this account and only for its deletion. No proof creates an account or issues
+  tokens. Proofs and passes live in process memory, so a restart means proving again.
+- **In the browser** the provider returns to the same callback address as for a sign-in, and the state tells the two
+  apart. The pass is issued once the button on that page was pressed, and only the app that polls gets it.
+- **Repeating the last call is safe:** a recorded deletion answers `200` again. A `5xx` means nothing was recorded, and
+  the same pass can be sent again.
+- **Apple:** the refresh token behind the proof is revoked once the deletion is recorded, and never stored. If Apple
+  doesn't answer, the account is deleted all the same and `appleAccess` says `not_removed`.
+
+`AccountDeletionService` then deletes the account in passes that can run twice:
 
 1. It records the request in `accountDeletions`, with the statistics keys derived from the account id. If this fails,
    nothing was deleted.
@@ -1093,7 +1116,8 @@ BigQuery identity exist.
 
 ## Account deletion
 
-Account deletion is a manual operator process for a verified request. One run saves the keys that lead to the account's
+The apps delete an account through [these routes](#account-deletions). For an owner who can't use the apps, it is a
+manual operator process for a verified request. One run saves the keys that lead to the account's
 data in other systems, then deletes the sign-ins, the remaining documents and the `users` document, in that order. A
 second run at least 40 minutes after the first one ended removes what was written in between: an access token is valid
 for 15 minutes, and a voice session started with it saves its usage up to 15 minutes later. The analytics and GitHub

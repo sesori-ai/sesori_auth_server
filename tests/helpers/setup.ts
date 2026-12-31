@@ -7,7 +7,7 @@ import { PushInstallationDeletion } from "../../src/clients/firebase-installatio
 import { GithubClient } from "../../src/clients/auth/github-client.js";
 import { GoogleClient } from "../../src/clients/auth/google-client.js";
 import type { OAuthClient } from "../../src/clients/auth/oauth-client.js";
-import { AppleClient } from "../../src/clients/auth/apple-client.js";
+import { type AppleAccessRevoker, AppleClient } from "../../src/clients/auth/apple-client.js";
 import { AppleNativeVerifier } from "../../src/services/apple-native-verifier.js";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
 import type { User, OAuthAccount } from "../../src/models/documents.js";
@@ -45,6 +45,7 @@ import { BackgroundTask } from "../../src/models/server-failure.js";
 import { SignInStepService } from "../../src/services/sign-in-step-service.js";
 import { AccountDataRepository } from "../../src/repositories/account-data-repo.js";
 import { AccountDeletionRepository } from "../../src/repositories/account-deletion-repo.js";
+import { AccountDeletionProofService } from "../../src/services/account-deletion-proof-service.js";
 import { AccountDeletionService } from "../../src/services/account-deletion-service.js";
 import { ServerFailureService } from "../../src/services/server-failure-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
@@ -93,6 +94,7 @@ export type TestContext = {
    * direct DB access can mask validation or business-logic bugs.
    */
   accountDeletionService: AccountDeletionService;
+  accountDeletionProofService: AccountDeletionProofService;
   dbAccessor: MongoDbAccessor;
   tokenService: TokenService;
   pendingAuthStore: PendingAuthStore;
@@ -115,6 +117,8 @@ export type TestAppOverrides = {
   googleClient?: OAuthClient;
   appleClient?: OAuthClient;
   appleNativeVerifier?: AppleNativeVerifier;
+  appleAccess?: AppleAccessRevoker;
+  deletionProofClock?: () => number;
   notificationService?: NotificationService;
   bridgeStateTracker?: BridgeStateTracker;
   bridgeService?: BridgeService;
@@ -296,6 +300,13 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     onPushIdFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.PushIdDeletion, ...args }),
     onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
   });
+  const accountDeletionProofService = new AccountDeletionProofService({
+    oauthAccountRepo,
+    passwordAccountRepo,
+    accountDeletionService,
+    apple: overrides?.appleAccess ?? { exchangeNativeCode: async () => null, revoke: async () => undefined },
+    clock: overrides?.deletionProofClock,
+  });
   const bridgeService =
     overrides?.bridgeService ?? new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
   const activationService =
@@ -370,6 +381,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     issueReportService,
     serverFailureService,
     accountDeletionService,
+    accountDeletionProofService,
     signInStepService,
     notificationService,
     activationService,
@@ -501,6 +513,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   return {
     app,
     accountDeletionService,
+    accountDeletionProofService,
     dbAccessor,
     tokenService,
     pendingAuthStore,

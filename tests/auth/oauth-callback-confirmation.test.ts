@@ -169,6 +169,9 @@ function createTestServices(params: {
     activationService: {} as AppServices["activationService"],
     stateStore: new StateStore(),
     pendingAuthStore: params.pendingAuthStore,
+    accountDeletionProofService: {
+      findByState: () => null,
+    } as unknown as AppServices["accountDeletionProofService"],
     signInStepService: { record: () => {} } as unknown as AppServices["signInStepService"],
     githubClient: githubClient as unknown as AppServices["githubClient"],
     googleClient: googleClient as unknown as AppServices["googleClient"],

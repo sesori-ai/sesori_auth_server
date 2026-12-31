@@ -37,7 +37,7 @@
 import { z } from "zod";
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import type { OAuthClient } from "../../clients/auth/oauth-client.js";
-import { OAuthClientType, type UserProfile } from "../../models/api.js";
+import type { UserProfile } from "../../models/api.js";
 import { SignInStep } from "../../models/sign-in-step.js";
 import type { AuthService } from "../../services/auth-service.js";
 import {
@@ -46,7 +46,17 @@ import {
   type PendingAuthStore,
 } from "../../services/pending-auth-store.js";
 import type { SignInStepService } from "../../services/sign-in-step-service.js";
+import type { AccountDeletionProofService } from "../../services/account-deletion-proof-service.js";
 import { OAuthProviderName } from "../../types/oauth.js";
+import { handleDeletionProofAction, handleDeletionProofRedirect } from "./deletion-proof-callback.js";
+import {
+  escapeHtml,
+  renderPage,
+  renderRequestingDeviceHtml,
+  sendConfirmedPage,
+  sendDeniedPage,
+  sendErrorPage,
+} from "./pages.js";
 
 const pendingStateSchema = z.string().regex(/^[a-f0-9]{64}$/i, "Invalid pending auth state");
 
@@ -83,6 +93,7 @@ type ProviderCallbackDeps<TClient extends OAuthClient> = {
   authService: AuthService;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
+  deletionProofService: AccountDeletionProofService;
   clientId: string;
   clientSecret?: string;
   callbackRedirectUri: string;
@@ -110,6 +121,19 @@ export async function handleProviderCallbackRedirect<TClient extends OAuthClient
       statusCode: 400,
       title: "Invalid sign-in callback",
       message: "The sign-in request state was invalid.",
+    });
+  }
+
+  // The provider only returns to registered addresses, so a sign-in that proves an account deletion comes here too.
+  const deletionProof = params.deps.deletionProofService.findByState({ state: stateResult.data });
+  if (deletionProof) {
+    return await handleDeletionProofRedirect({
+      request: params.request,
+      reply: params.reply,
+      session: deletionProof,
+      code: queryResult.data.code,
+      error: queryResult.data.error,
+      deps: params.deps,
     });
   }
 
@@ -301,6 +325,7 @@ export async function handleProviderCallbackAction(params: {
   authService: AuthService;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
+  deletionProofService: AccountDeletionProofService;
 }): Promise<FastifyReply> {
   // Body-only parse: this route is POST and any state-changing query params
   // would be a security smell. The Fastify form-body parser is scoped to this
@@ -324,6 +349,17 @@ export async function handleProviderCallbackAction(params: {
       statusCode: 400,
       title: "Invalid confirmation request",
       message: "The sign-in request state was invalid.",
+    });
+  }
+
+  const deletionProof = params.deletionProofService.findByState({ state: stateResult.data });
+  if (deletionProof) {
+    return handleDeletionProofAction({
+      reply: params.reply,
+      deletionProofService: params.deletionProofService,
+      session: deletionProof,
+      confirmationToken: bodyResult.data.confirmationToken,
+      isConfirmed: bodyResult.data.action === "confirm",
     });
   }
 
@@ -428,165 +464,11 @@ function sendConfirmationPage(params: {
         title: "One more step: confirm your Sesori sign-in",
         body: `<h1>One more step</h1>
       <p class="lead">You're not signed in yet. Press Confirm to finish.</p>
-      ${renderRequestingDeviceHtml(params.session)}
+      ${renderRequestingDeviceHtml(params.session, { withoutDevice: (typeLabel) => `A ${typeLabel} is requesting to sign in.` })}
       ${account ? `<p>Signing in as <strong>${escapeHtml(account)}</strong></p>` : ""}
       <p>Only confirm if you just started this sign-in on the device above.</p>${form({ action: "confirm", className: "big", label: "Confirm" })}${form({ action: "deny", className: "small", label: "Cancel" })}`,
       }),
     );
-}
-
-/**
- * Renders the "requesting device" panel for the confirmation page. Returns
- * fully HTML-escaped markup. When the client supplied a `device` object the
- * human-readable name is shown prominently; otherwise we fall back to a generic
- * message that still names the device type/OS derived from the trusted,
- * enum-bounded `clientType`.
- */
-function renderRequestingDeviceHtml(session: PendingAuthSession): string {
-  const typeLabel = describeClientType(session.clientType);
-  const device = session.device;
-
-  if (!device) {
-    return `<div class="device"><div class="device-meta">A ${escapeHtml(typeLabel)} is requesting to sign in.</div></div>`;
-  }
-
-  const meta = [typeLabel];
-  if (device.osVersion) {
-    meta.push(device.osVersion);
-  }
-  if (device.appVersion) {
-    meta.push(`Sesori ${device.appVersion}`);
-  }
-
-  return `<div class="device"><div class="device-name">${escapeHtml(device.name)}</div><div class="device-meta">${escapeHtml(meta.join(" · "))}</div></div>`;
-}
-
-/**
- * Maps the enum-bounded `clientType` to a human-readable "device type + OS
- * family" label. This is the trustworthy half of the device description — it
- * cannot be set to arbitrary text (unlike the free-text device name).
- */
-function describeClientType(clientType: OAuthClientType | undefined): string {
-  switch (clientType) {
-    case OAuthClientType.BridgeMacOS:
-    case OAuthClientType.AppMacOS:
-      return "macOS desktop";
-    case OAuthClientType.BridgeWindows:
-    case OAuthClientType.AppWindows:
-      return "Windows desktop";
-    case OAuthClientType.BridgeLinux:
-    case OAuthClientType.AppLinux:
-      return "Linux desktop";
-    case OAuthClientType.AppIOS:
-      return "iPhone or iPad";
-    case OAuthClientType.AppAndroid:
-      return "Android device";
-    case OAuthClientType.Bridge:
-      return "desktop app";
-    case OAuthClientType.App:
-      return "mobile app";
-    case undefined:
-      return "device";
-  }
-}
-
-/** Says where to go on. Only the phone apps can be opened from here; the link carries nothing about the sign-in. */
-function sendConfirmedPage(params: { reply: FastifyReply; clientType: OAuthClientType | undefined }): FastifyReply {
-  const openApp = '<a class="big" href="com.sesori.app:/signed-in">Open Sesori</a>';
-  const { message, link } = ((): { message: string; link: string } => {
-    switch (params.clientType) {
-      case OAuthClientType.AppIOS:
-      case OAuthClientType.AppAndroid:
-        return { message: "Go back to Sesori to continue.", link: openApp };
-      case OAuthClientType.AppMacOS:
-      case OAuthClientType.AppWindows:
-      case OAuthClientType.AppLinux:
-        return { message: "Go back to the Sesori app.", link: "" };
-      case OAuthClientType.Bridge:
-      case OAuthClientType.BridgeMacOS:
-      case OAuthClientType.BridgeWindows:
-      case OAuthClientType.BridgeLinux:
-        return { message: "Go back to your terminal.", link: "" };
-      case OAuthClientType.App:
-      case undefined:
-        return { message: "Go back to Sesori to continue.", link: "" };
-    }
-  })();
-  return params.reply
-    .status(200)
-    .type("text/html; charset=utf-8")
-    .send(
-      renderPage({
-        title: "Sign-in confirmed",
-        body: `<h1>Sign-in confirmed</h1>
-      <p class="lead">${message}</p>
-      ${link}`,
-      }),
-    );
-}
-
-function sendDeniedPage(params: { reply: FastifyReply; title: string; message: string }): FastifyReply {
-  return params.reply
-    .status(200)
-    .type("text/html; charset=utf-8")
-    .send(renderMessagePage({ title: params.title, message: params.message }));
-}
-
-function sendErrorPage(params: {
-  reply: FastifyReply;
-  statusCode: number;
-  title: string;
-  message: string;
-}): FastifyReply {
-  return params.reply.status(params.statusCode).type("text/html; charset=utf-8").send(renderMessagePage(params));
-}
-
-function renderMessagePage(params: { title: string; message: string }): string {
-  return renderPage({
-    title: escapeHtml(params.title),
-    body: `<h1>${escapeHtml(params.title)}</h1>
-      <p class="lead">${escapeHtml(params.message)}</p>`,
-  });
-}
-
-/** `title` and `body` are HTML: callers escape every value they put in. */
-function renderPage(params: { title: string; body: string }): string {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${params.title}</title>
-    <style>
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
-      .card { max-width: 480px; margin: 48px auto; background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 24px; overflow-wrap: anywhere; }
-      h1 { margin: 0; font-size: 32px; line-height: 1.2; }
-      p { margin: 12px 0 0; line-height: 1.5; }
-      .lead { font-size: 18px; }
-      .device { margin: 20px 0 0; padding: 16px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; }
-      .device-name { font-size: 20px; font-weight: 700; }
-      .device-meta { margin-top: 4px; color: #94a3b8; font-size: 14px; }
-      .big { display: block; box-sizing: border-box; width: 100%; margin-top: 24px; border: 0; border-radius: 999px; padding: 18px; background: #22c55e; color: #052e16; font: inherit; font-size: 20px; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
-      .small { display: block; margin: 8px auto 0; border: 0; padding: 12px 18px; background: none; color: #94a3b8; font: inherit; font-size: 15px; cursor: pointer; }
-      .big:focus-visible, .small:focus-visible { outline: 3px solid #e2e8f0; outline-offset: 3px; }
-      @media (max-width: 480px) { body { padding: 16px; } .card { margin: 0 auto; padding: 20px; } }
-    </style>
-  </head>
-  <body>
-    <main class="card">
-      ${params.body}
-    </main>
-  </body>
-</html>`;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function truncateForDisplay(value: string, maxLength: number): string {
@@ -612,6 +494,7 @@ export async function registerProviderConfirmRoute(
     authService: AuthService;
     pendingAuthStore: PendingAuthStore;
     signInStepService: SignInStepService;
+    deletionProofService: AccountDeletionProofService;
   },
 ): Promise<void> {
   const plugin: FastifyPluginAsync = async (scope) => {
@@ -635,6 +518,7 @@ export async function registerProviderConfirmRoute(
         authService: options.authService,
         pendingAuthStore: options.pendingAuthStore,
         signInStepService: options.signInStepService,
+        deletionProofService: options.deletionProofService,
       });
     });
   };

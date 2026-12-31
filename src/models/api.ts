@@ -187,6 +187,8 @@ export type DesktopLinkEmailReply = {
 export type MeReply = {
   user: UserProfile;
   bridges: BridgeSummary[];
+  /** Apps offer "Delete account" only when this is true. */
+  accountDeletion: true;
 };
 
 export type SuccessReply = {
