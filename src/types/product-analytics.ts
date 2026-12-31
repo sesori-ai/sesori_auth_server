@@ -281,6 +281,7 @@ export enum ProductAnalyticsHarnessInstallOutcome {
 export enum ProductAnalyticsPromptsEntry {
   SessionBar = "session_bar",
   Pinch = "pinch",
+  Search = "search",
 }
 
 // Where a switch to another computer started.

@@ -377,7 +377,7 @@ const EVENT_PARAMS: Record<string, Record<string, string[]>> = {
   },
   prompt_files_sent: { file_count: ["1", "2_4", "5_plus"], source: ["picker", "drop", "paste", "mixed"] },
   harness_install_finished: { outcome: ["completed", "failed"] },
-  transcript_prompts_opened: { entry: ["session_bar", "pinch"] },
+  transcript_prompts_opened: { entry: ["session_bar", "pinch", "search"] },
   computer_switched: {
     source: ["menu", "offline_screen", "settings", "alert", "notification", "computers_page", "command_palette"],
     target_online: BOOLEANS,
