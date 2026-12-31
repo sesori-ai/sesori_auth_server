@@ -48,7 +48,7 @@ export class GithubIssuesClient implements GithubIssueCreator {
       signal: args.signal,
     });
     if (!response.ok) {
-      throw new Error(`GITHUB_ISSUE_CREATE_FAILED status=${response.status}`);
+      throw requestFailed({ name: "GITHUB_ISSUE_CREATE_FAILED", status: response.status });
     }
 
     const result = createdIssueResponseSchema.safeParse(await response.json());
@@ -75,7 +75,7 @@ export class GithubIssuesClient implements GithubIssueCreator {
       signal: args.signal,
     });
     if (!response.ok) {
-      throw new Error(`GITHUB_INSTALLATION_TOKEN_FAILED status=${response.status}`);
+      throw requestFailed({ name: "GITHUB_INSTALLATION_TOKEN_FAILED", status: response.status });
     }
 
     const result = installationTokenResponseSchema.safeParse(await response.json());
@@ -85,6 +85,11 @@ export class GithubIssuesClient implements GithubIssueCreator {
 
     return result.data.token;
   }
+}
+
+/** The status is also the error's `code`, which logs may show; its message they never do. */
+function requestFailed(args: { name: string; status: number }): Error {
+  return Object.assign(new Error(`${args.name} status=${args.status}`), { code: args.status });
 }
 
 function githubHeaders(args: { authorization: string }): Record<string, string> {

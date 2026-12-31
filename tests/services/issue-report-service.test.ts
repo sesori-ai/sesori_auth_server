@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
@@ -185,6 +186,7 @@ describe("IssueReportService mirroring", () => {
       assert.equal(result.mirrored, 0);
       assert.equal(github.started, 1);
       assert.deepEqual(mirrorFailures, [github.failWith]);
+      assert.doesNotMatch(inspect(errorLog.mock.calls[0]?.arguments), /GITHUB_INSTALLATION_TOKEN_FAILED/);
     } finally {
       errorLog.mock.restore();
     }
