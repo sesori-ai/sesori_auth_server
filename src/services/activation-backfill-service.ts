@@ -204,7 +204,7 @@ export class ActivationBackfillService {
           await this.#processUser(userId, options, report);
         } catch (error) {
           report.usersFailed += 1;
-          console.warn("[ActivationBackfillService] User backfill failed", { userId, error });
+          console.warn("[ActivationBackfillService] User backfill failed", { error });
         }
       }
 
@@ -242,7 +242,6 @@ export class ActivationBackfillService {
     const guard = (kind: string, evidenceAt: Date | null): Date | null => {
       if (evidenceAt && accountCreatedAt && evidenceAt < accountCreatedAt) {
         console.warn("[ActivationBackfillService] Ignored milestone evidence predating account creation", {
-          userId,
           milestone: kind,
         });
         return null;

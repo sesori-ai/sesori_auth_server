@@ -371,7 +371,6 @@ describe("NotificationService", () => {
 
     assert.equal(warns.length, 1);
     assert.deepEqual(warns[0]?.[1], {
-      userId: "user-1",
       tokenFingerprint: createHash("sha256").update("token-keep").digest("hex").slice(0, 12),
       code: "messaging/internal-error",
     });
@@ -603,6 +602,7 @@ describe("NotificationService", () => {
       collapseKey: "12345",
     });
     assert.equal(warn.mock.callCount(), 1);
+    assert.equal(JSON.stringify(warn.mock.calls[0]?.arguments).includes("user-1"), false);
     assert.equal(tokenRepo.getStoredTokens().length, 1);
   });
 });

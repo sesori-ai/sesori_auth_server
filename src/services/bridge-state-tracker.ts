@@ -198,7 +198,7 @@ export class BridgeStateTracker {
         this.#buildPayload({ bridgeId: args.bridgeId, pending: args.pending }),
       );
     } catch (err) {
-      console.warn("Bridge notification failed", { userId: args.userId, status: args.pending.status, err });
+      console.warn("Bridge notification failed", { status: args.pending.status, err });
     } finally {
       if (args.entry.pending === args.pending) {
         args.entry.pending = null;

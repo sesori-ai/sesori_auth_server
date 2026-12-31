@@ -42,7 +42,7 @@ export const bridgeRoutes: FastifyPluginAsync<BridgeRouteOptions> = async (fasti
       try {
         await activationService.recordBridgeSetup(userId, new Date(bridge.addedAt));
       } catch (error) {
-        console.warn("[ActivationService] Failed to record bridge setup", { userId, error });
+        console.warn("[ActivationService] Failed to record bridge setup", { error });
       }
       reply.status(created ? 201 : 200);
       return bridge;

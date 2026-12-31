@@ -99,7 +99,7 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
       try {
         await activationService.recordAppSetup(userId);
       } catch (error) {
-        console.warn("[ActivationService] Failed to record app setup", { userId, error });
+        console.warn("[ActivationService] Failed to record app setup", { error });
       }
       return { ok: true };
     },
