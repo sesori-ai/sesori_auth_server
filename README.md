@@ -327,16 +327,51 @@ The MongoDB documents are the only link from an account to its GitHub issues, so
 | Method | Path                    | Auth   | Description |
 | ------ | ----------------------- | ------ | ----------- |
 | `GET`  | `/auth/server-failures` | Bearer | `{ "failures": [{ "day", "route", "status", "errorType", "count" }] }`, newest day first. `403` unless the account is in `SERVER_FAILURES_READER_USER_IDS` |
+| `GET`  | `/auth/account-deletions/open` | Bearer | `{ "open", "database", "githubCopies", "statistics", "oldestOpenDays" }`: how many [account deletions](#account-deletions) still have a part to do. Counts only. Same readers |
 | `GET`  | `/auth/sign-in-steps` | Bearer | `{ "steps": [{ "day", "step", "provider", "origin", "account", "count" }] }`, newest day first. Same readers as `/auth/server-failures` |
 
 Every answer of 500 or above adds one to a counter per UTC day, route template, status and error type in the
 `serverFailures` collection. Nothing else is stored: no account, address, text or message. `errorType` is the name of
-one of our own error classes, otherwise `unknown`. Four failures that no answer shows are counted the same way, with
+one of our own error classes, otherwise `unknown`. Five failures that no answer shows are counted the same way, with
 status 500 and one of these names as `route`: `background soniox-cleanup` (Soniox kept a file or job we tried to
 delete), `background issue-report-mirror` (a stored report did not reach GitHub, the sweep tries again),
-`background transcription-usage-write` (a transcription was not added to the daily usage) and
-`background relay-connection-close` (the relay was not reached to close an account's connections). MongoDB deletes a
-counter 30 days after its day.
+`background transcription-usage-write` (a transcription was not added to the daily usage),
+`background relay-connection-close` (the relay was not reached to close an account's connections) and
+`background account-deletion` (a pass of an account deletion stopped, the sweep tries again). MongoDB deletes a counter
+30 days after its day.
+
+### Account deletions
+
+`AccountDeletionService` deletes an account in passes that can run twice:
+
+1. It records the request in `accountDeletions`, with the statistics keys derived from the account id. If this fails,
+   nothing was deleted.
+2. It ends the sign-ins: refresh tokens become invalid, the sign-in methods are deleted and the relay closes the
+   account's connections.
+3. It saves the ids of the issue reports and sent emails in the record, then deletes the account's documents in every
+   collection, the `users` document last.
+4. A second pass 20 minutes later removes what a still-valid access token wrote in between.
+
+A sweep at startup and every 5 minutes continues what stopped and runs the second passes. `src/types/account-data.ts`
+says for every collection whether it holds account data and in which order they are deleted; a new collection doesn't
+compile until it is listed there.
+
+Two parts lie outside the database and are finished by an operator: the GitHub copies of the issue reports, and the
+analytics warehouse. Both commands run in the production environment:
+
+```bash
+npm run account-deletions -- list
+npm run account-deletions -- done <request id> github_copies
+npm run account-deletions -- done <request id> statistics
+```
+
+- **GitHub copies:** delete the listed issue numbers, then search the reports repository for every listed report id.
+- **Statistics:** hand over the saved keys by running
+  [`suppress-product-analytics-export`](#permanent-product-analytics-suppression) with `{"requestId":"<request id>"}` and
+  no `userId`, then run the analytics platform's privacy deletion for that request id.
+
+A part can be marked as done once the second pass is through. With the last one the record drops the account id and all
+keys. It keeps the request id and dates, and MongoDB deletes it 365 days later.
 
 ### Notifications
 

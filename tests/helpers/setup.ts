@@ -42,6 +42,9 @@ import { SignInStepRepository } from "../../src/repositories/sign-in-step-repo.j
 import { ServerFailureRepository } from "../../src/repositories/server-failure-repo.js";
 import { BackgroundTask } from "../../src/models/server-failure.js";
 import { SignInStepService } from "../../src/services/sign-in-step-service.js";
+import { AccountDataRepository } from "../../src/repositories/account-data-repo.js";
+import { AccountDeletionRepository } from "../../src/repositories/account-deletion-repo.js";
+import { AccountDeletionService } from "../../src/services/account-deletion-service.js";
 import { ServerFailureService } from "../../src/services/server-failure-service.js";
 import { OmnioAccessPolicy } from "../../src/services/omnio-access-policy.js";
 import type { OmnioInteractionService } from "../../src/services/omnio-interaction-service.js";
@@ -88,6 +91,7 @@ export type TestContext = {
    * or verifying persisted documents). Prefer API-based assertions where possible;
    * direct DB access can mask validation or business-logic bugs.
    */
+  accountDeletionService: AccountDeletionService;
   dbAccessor: MongoDbAccessor;
   tokenService: TokenService;
   pendingAuthStore: PendingAuthStore;
@@ -281,6 +285,14 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
       serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
     retryDelaysMs: [0, 0],
   });
+  const accountDeletionService = new AccountDeletionService({
+    deletionRepo: new AccountDeletionRepository(dbAccessor),
+    dataRepo: new AccountDataRepository(dbAccessor),
+    userRepo,
+    relayConnectionService,
+    pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+    onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
+  });
   const bridgeService =
     overrides?.bridgeService ?? new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
   const activationService =
@@ -354,6 +366,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     deviceKeyService,
     issueReportService,
     serverFailureService,
+    accountDeletionService,
     signInStepService,
     notificationService,
     activationService,
@@ -471,6 +484,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   async function cleanup(): Promise<void> {
     await bridgeStateTracker.dispose();
     await app.close();
+    await accountDeletionService.dispose();
     await relayConnectionService.dispose();
     await serverFailureService.drain();
     await signInStepService.drain();
@@ -483,6 +497,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
 
   return {
     app,
+    accountDeletionService,
     dbAccessor,
     tokenService,
     pendingAuthStore,

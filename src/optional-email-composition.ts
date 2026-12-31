@@ -2,6 +2,7 @@ import type { MongoDbAccessor } from "./db/mongo-db-accessor.js";
 import { OptionalEmailPreferenceRepository } from "./repositories/optional-email-preference-repo.js";
 import { OptionalEmailSendRepository } from "./repositories/optional-email-send-repo.js";
 import { OptionalEmailWebhookEventRepository } from "./repositories/optional-email-webhook-event-repo.js";
+import { UserRepository } from "./repositories/user-repo.js";
 import {
   OptionalEmailUnsubscribeService,
   OptionalEmailUnsubscribeTokenService,
@@ -34,6 +35,7 @@ export function createOptionalEmailRouteServices(input: {
         signingSecret: Buffer.from(input.unsubscribeSigningSecret, "utf8"),
       }),
       preferenceRepo,
+      userRepo: new UserRepository(input.dbAccessor),
     });
   }
 

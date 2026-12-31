@@ -61,6 +61,9 @@ import { ProductAnalyticsPreferenceService } from "./services/product-analytics-
 import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
+import { AccountDataRepository } from "./repositories/account-data-repo.js";
+import { AccountDeletionRepository } from "./repositories/account-deletion-repo.js";
+import { AccountDeletionService } from "./services/account-deletion-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
 import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
 import { SignInStepRepository } from "./repositories/sign-in-step-repo.js";
@@ -176,6 +179,14 @@ async function main() {
       serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
   });
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
+  const accountDeletionService = new AccountDeletionService({
+    deletionRepo: new AccountDeletionRepository(dbAccessor),
+    dataRepo: new AccountDataRepository(dbAccessor),
+    userRepo,
+    relayConnectionService,
+    pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
+    onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
+  });
   const activationService = new ActivationService({
     activationStateRepo,
     bridgeRepo,
@@ -358,6 +369,7 @@ async function main() {
     deviceKeyService,
     issueReportService,
     serverFailureService,
+    accountDeletionService,
     signInStepService,
     notificationService,
     activationService,
@@ -379,6 +391,7 @@ async function main() {
   console.log(`Server listening at ${address}`);
   activationReminderService.start();
   issueReportService.start();
+  accountDeletionService.start();
 
   const shutdown = createShutdownHandler({
     app,
@@ -389,7 +402,18 @@ async function main() {
       { drainReleasedReads: () => serverFailureService.drain() },
       { drainReleasedReads: () => signInStepService.drain() },
     ],
-    producers: [bridgeStateTracker, activationReminderService, issueReportService, relayConnectionService],
+    producers: [
+      bridgeStateTracker,
+      activationReminderService,
+      issueReportService,
+      // One after the other: a deletion in flight can still start a relay call.
+      {
+        dispose: async () => {
+          await accountDeletionService.dispose();
+          await relayConnectionService.dispose();
+        },
+      },
+    ],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),
   });

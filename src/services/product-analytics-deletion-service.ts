@@ -1,5 +1,6 @@
-import { InternalServerError } from "../lib/errors.js";
+import { InternalServerError, NotFoundError } from "../lib/errors.js";
 import type { ProductAnalyticsDeletionTargetStatus } from "../models/product-analytics-export.js";
+import type { AccountDeletionKeys } from "../repositories/account-deletion-repo.js";
 import type { ProductAnalyticsExportSuppressionWithKeys } from "./product-analytics-preference-service.js";
 import { productAnalyticsDeletionRequestIdSchema } from "../types/product-analytics.js";
 
@@ -20,6 +21,10 @@ type ProductAnalyticsEventDeletionRepository = {
   deleteForUserKey(input: { userKey: string }): Promise<void>;
 };
 
+type AccountDeletionKeyReader = {
+  findStatisticsKeys(input: { requestId: string }): Promise<(AccountDeletionKeys & { requestedAt: Date }) | null>;
+};
+
 export type ProductAnalyticsDeletionHandoffResult = {
   requestId: string;
   status: ProductAnalyticsDeletionTargetStatus;
@@ -29,17 +34,20 @@ export class ProductAnalyticsDeletionService {
   readonly #preferenceService: ProductAnalyticsSuppressionService;
   readonly #deletionTargetRepo: ProductAnalyticsDeletionTargetHandoffRepository;
   readonly #eventRepo: ProductAnalyticsEventDeletionRepository;
+  readonly #accountDeletionRepo: AccountDeletionKeyReader;
   readonly #clock: () => Date;
 
   constructor(deps: {
     preferenceService: ProductAnalyticsSuppressionService;
     deletionTargetRepo: ProductAnalyticsDeletionTargetHandoffRepository;
     eventRepo: ProductAnalyticsEventDeletionRepository;
+    accountDeletionRepo: AccountDeletionKeyReader;
     clock?: () => Date;
   }) {
     this.#preferenceService = deps.preferenceService;
     this.#deletionTargetRepo = deps.deletionTargetRepo;
     this.#eventRepo = deps.eventRepo;
+    this.#accountDeletionRepo = deps.accountDeletionRepo;
     this.#clock = deps.clock ?? (() => new Date());
   }
 
@@ -69,6 +77,21 @@ export class ProductAnalyticsDeletionService {
       userKey: suppression.userKey,
       legacyFirebaseUserId: suppression.legacyFirebaseUserId,
       suppressedAt: suppression.suppressedAt,
+    });
+    return { requestId: target.requestId, status: target.status };
+  }
+
+  /** For a deleted account: hands over the keys its deletion saved. Safe to repeat with the same request id. */
+  async handoffDeletedAccount(input: { requestId: string }): Promise<ProductAnalyticsDeletionHandoffResult> {
+    const saved = await this.#accountDeletionRepo.findStatisticsKeys(input);
+    if (!saved) {
+      throw new NotFoundError({ debugMessage: "Open account deletion not found" });
+    }
+    const target = await this.#deletionTargetRepo.handoff({
+      requestId: input.requestId,
+      userKey: saved.userKey,
+      legacyFirebaseUserId: saved.legacyFirebaseUserId,
+      suppressedAt: saved.requestedAt,
     });
     return { requestId: target.requestId, status: target.status };
   }

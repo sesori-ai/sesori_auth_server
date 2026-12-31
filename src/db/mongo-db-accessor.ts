@@ -102,6 +102,15 @@ const DATABASE_CONFIG: Record<MongoDbDatabase, DatabaseConfig<string>> = {
         // Counts are deleted 30 days after their day.
         { spec: { day: 1 }, options: { expireAfterSeconds: 30 * 24 * 60 * 60 } },
       ],
+      [AuthDbCollection.AccountDeletions]: [
+        { spec: { requestId: 1 }, options: { unique: true } },
+        // One request per account; a finished one no longer holds the account id.
+        { spec: { userId: 1 }, options: { unique: true, partialFilterExpression: { userId: { $exists: true } } } },
+        { spec: { stage: 1, dueAt: 1 } },
+        // A request is deleted 365 days after its last part was done. `closedAt` is null until then, and MongoDB only
+        // expires dates, so an open request stays.
+        { spec: { closedAt: 1 }, options: { expireAfterSeconds: 365 * 24 * 60 * 60 } },
+      ],
     },
   } satisfies DatabaseConfig<AuthDbCollection>,
 };

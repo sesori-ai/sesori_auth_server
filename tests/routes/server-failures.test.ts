@@ -164,6 +164,28 @@ describe("server failure counts", () => {
     assert.equal((await ctx.app.inject({ method: "GET", url: "/auth/server-failures" })).statusCode, 401);
   });
 
+  it("shows only counts of the open account deletions, and only to a listed account", async () => {
+    const reader = await ctx.createUser();
+    READER_USER_IDS.push(reader.userId);
+    const user = await ctx.createUser();
+    await ctx.accountDeletionService.deleteAccount({ userId: user.userId });
+    const read = (accessToken: string) =>
+      ctx.app.inject({
+        method: "GET",
+        url: "/auth/account-deletions/open",
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+
+    assert.equal((await read((await ctx.createUser()).accessToken)).statusCode, 403);
+    assert.deepEqual((await read(reader.accessToken)).json(), {
+      open: 1,
+      database: 1,
+      githubCopies: 1,
+      statistics: 1,
+      oldestOpenDays: 0,
+    });
+  });
+
   it("deletes a count 30 days after its day", async () => {
     const ttl = (await collection().indexes()).find((index) => indexKeyMatches(index.key, { day: 1 }));
 

@@ -7,6 +7,7 @@ import { BigQueryProductAnalyticsDeletionTargetClient } from "../clients/bigquer
 import { MongoDbAccessor } from "../db/mongo-db-accessor.js";
 import { MongoDbConnector } from "../db/mongo-db-connector.js";
 import { safeErrorType } from "../lib/errors.js";
+import { AccountDeletionRepository } from "../repositories/account-deletion-repo.js";
 import { ProductAnalyticsDeletionTargetRepository } from "../repositories/product-analytics-deletion-target-repo.js";
 import { ProductAnalyticsEventRepository } from "../repositories/product-analytics-event-repo.js";
 import { UserRepository } from "../repositories/user-repo.js";
@@ -16,7 +17,11 @@ import { productAnalyticsDeletionRequestIdSchema } from "../types/product-analyt
 import { loadProductAnalyticsDeletionConfig } from "./product-analytics-deletion-config.js";
 
 const suppressionInputSchema = z.object({
-  userId: z.string().regex(/^[a-fA-F0-9]{24}$/),
+  /** Left out for an account that was deleted: its deletion saved the keys under the request id. */
+  userId: z
+    .string()
+    .regex(/^[a-fA-F0-9]{24}$/)
+    .optional(),
   requestId: productAnalyticsDeletionRequestIdSchema,
 });
 
@@ -75,8 +80,13 @@ export async function runProductAnalyticsSuppression(input: {
       }),
       deletionTargetRepo: new ProductAnalyticsDeletionTargetRepository({ api: deletionTargetApi }),
       eventRepo: new ProductAnalyticsEventRepository({ accessor }),
+      accountDeletionRepo: new AccountDeletionRepository(accessor),
     });
-    const result = await service.suppressAndHandoff(command);
+    const { userId, requestId } = command;
+    const result =
+      userId === undefined
+        ? await service.handoffDeletedAccount({ requestId })
+        : await service.suppressAndHandoff({ userId, requestId });
     console.log(JSON.stringify(result));
     return 0;
   } catch (error) {
