@@ -53,7 +53,7 @@ async function expectReason(run: () => Promise<unknown>, reason: TranscriptionFa
 
 describe("OpenAIClient as an AsyncTranscriptionClient", () => {
   function createClient(): OpenAIClient {
-    return new OpenAIClient({ apiKey: "test-key", model: "whisper-1" });
+    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
   }
 
   it("returns metadata duration for a valid sub-second WAV", async (t) => {
@@ -89,6 +89,21 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     await createClient().transcribe(request());
 
     assert.equal(captured?.prompt, undefined);
+  });
+
+  it("sends only what gpt-transcribe takes: a list of languages and a JSON answer", async (t) => {
+    let captured: Record<string, unknown> = {};
+    t.mock.method(Transcriptions.prototype, "create", async (body: Record<string, unknown>) => {
+      captured = body;
+      return { text: "ok", languages: [{ code: "en" }] };
+    });
+
+    const result = await createClient().transcribe(request());
+
+    const { file, ...rest } = captured;
+    assert.ok(file);
+    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en"], response_format: "json" });
+    assert.equal(result.text, "ok");
   });
 
   it("maps caller cancellation to cancelled", async (t) => {

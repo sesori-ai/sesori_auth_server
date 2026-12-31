@@ -154,7 +154,7 @@ const baseConfigSchema = z.object({
     .string()
     .regex(/@/, "TRANSACTIONAL_EMAIL_FROM must be an address, optionally as 'Name <address>'"),
   OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required"),
-  OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-4o-mini-transcribe"),
+  OPENAI_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-transcribe"),
   OPENAI_METADATA_MODEL: z.string().min(1).default("gpt-6-luna"),
   OPENAI_VOICE_SUMMARY_MODEL: z.string().min(1).default("gpt-6-luna"),
   // Accounts allowed to use the Omnio voice test (plan voice-omnio, D11): a comma list of account emails, matched

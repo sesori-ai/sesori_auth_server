@@ -78,7 +78,7 @@ function createTestConfig(): Config {
     ACTIVATION_SWEEP_BATCH_LIMIT: 100,
     ASYNC_TRANSCRIPTION_PROVIDER: AsyncTranscriptionProvider.OpenAI,
     OPENAI_API_KEY: "test-openai-api-key",
-    OPENAI_TRANSCRIPTION_MODEL: "gpt-4o-mini-transcribe",
+    OPENAI_TRANSCRIPTION_MODEL: "gpt-transcribe",
     OPENAI_METADATA_MODEL: "gpt-6-luna",
     OPENAI_VOICE_SUMMARY_MODEL: "gpt-6-luna",
     OMNIO_ALLOWED_EMAILS: [],
