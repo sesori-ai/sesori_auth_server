@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 30, 2026_
+_Last updated: December 31, 2026_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -103,7 +103,7 @@ Support is provided by email and through in-app issue reports.
 - voice recordings you submit through voice input features
 - generated transcripts and related processing outputs
 
-Voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
+Voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are sent along with each recording, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
 
 ### 3.8 Limited readable feature-processing data
 
