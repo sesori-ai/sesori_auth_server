@@ -39,7 +39,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
           {
             file,
             model: this.#model,
-            language: "en",
+            languages: ["en"],
             response_format: "json",
           },
           { signal: request.signal },

@@ -183,7 +183,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   process.env.RESEND_API_KEY ??= "re_test";
   process.env.TRANSACTIONAL_EMAIL_FROM ??= "Sesori <hello@example.com>";
   process.env.OPENAI_API_KEY ??= "test-openai-api-key";
-  process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-4o-mini-transcribe";
+  process.env.OPENAI_TRANSCRIPTION_MODEL ??= "gpt-transcribe";
   process.env.ASYNC_TRANSCRIPTION_PROVIDER ??= "openai";
   process.env.OMNIO_ALLOWED_EMAILS ??= "";
   process.env.SERVER_FAILURES_READER_USER_IDS ??= "0123456789abcdef01234567";
@@ -234,7 +234,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const stateStore = new StateStore();
   const pendingAuthStore = new PendingAuthStore();
 
-  const openai = new OpenAIClient({ apiKey: "test-key", model: "gpt-4o-mini-transcribe" });
+  const openai = new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
   const githubClient = overrides?.githubClient ?? new GithubClient();
   const googleClient = overrides?.googleClient ?? new GoogleClient();
   const appleClient =
