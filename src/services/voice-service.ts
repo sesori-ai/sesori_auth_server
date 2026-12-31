@@ -17,6 +17,8 @@ import {
   AsyncTranscriptionPublicErrorPolicy,
   TranscriptionFailure,
   TranscriptionFailureReason,
+  type TranscriptionRequest,
+  type TranscriptionResult,
 } from "../types/transcription.js";
 
 /**
@@ -96,7 +98,7 @@ export class VoiceService {
     let text: string;
     let durationSeconds: number;
     try {
-      ({ text, durationSeconds } = await this.#transcriptionClient.transcribe({
+      ({ text, durationSeconds } = await this.#transcribeOrRetryInEnglish({
         audio: args.fileBuffer,
         filename: args.filename,
         mimeType: args.mimetype,
@@ -132,6 +134,23 @@ export class VoiceService {
     }
 
     return { text, dailySecondsRemaining };
+  }
+
+  /**
+   * A provider that refuses one language refuses the whole recording, so a 400 gets one more try in English. The first
+   * error is dropped, because it can name the languages. A 400 over the audio itself also takes this path.
+   */
+  async #transcribeOrRetryInEnglish(request: TranscriptionRequest): Promise<TranscriptionResult> {
+    try {
+      return await this.#transcriptionClient.transcribe(request);
+    } catch (error) {
+      if (request.languages.length <= 1 || !isBadRequest({ error })) {
+        throw error;
+      }
+    }
+
+    console.warn("[VoiceService] languages refused, retried in English");
+    return this.#transcriptionClient.transcribe({ ...request, languages: ["en"] });
   }
 
   /** Maps the closed provider-neutral failure enum onto the configured public API contract. */
@@ -249,6 +268,12 @@ export class VoiceService {
   static #assertNeverPublicErrorPolicy(policy: never): never {
     throw new TranscriptionInternalError({ debugMessage: `Unhandled transcription public error policy: ${policy}` });
   }
+}
+
+/** The OpenAI SDK puts the HTTP status on `status`, the Soniox SDK on `statusCode`. */
+function isBadRequest(input: { error: unknown }): boolean {
+  const cause = input.error instanceof TranscriptionFailure ? input.error.cause : undefined;
+  return cause instanceof Error && (Reflect.get(cause, "status") ?? Reflect.get(cause, "statusCode")) === 400;
 }
 
 function redactProviderCause(input: { cause: unknown }): unknown {

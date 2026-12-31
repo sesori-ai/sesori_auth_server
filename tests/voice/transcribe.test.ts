@@ -505,7 +505,9 @@ describe("POST /voice/transcribe", () => {
     mock.restoreAll();
 
     assert.deepEqual(statuses, [200, 400, 500, 503]);
-    assert.deepEqual(sentLanguages, Array(4).fill(["en", "uk"]));
+    const both = ["en", "uk"];
+    // Only the 400 is tried again, once, in English.
+    assert.deepEqual(sentLanguages, [both, both, ["en"], both, both]);
     const output = logged.join("\n");
     assert.match(output, /text withheld/);
     assert.doesNotMatch(output, /\buk\b|uk-UA|SECRET/);

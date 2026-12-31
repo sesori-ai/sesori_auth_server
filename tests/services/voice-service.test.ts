@@ -1,6 +1,7 @@
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
+import OpenAI from "openai";
 import { SonioxHttpError } from "@soniox/node";
 import { createTestApp, type TestContext } from "../helpers/setup.js";
 import type { AsyncTranscriptionClient } from "../../src/clients/async-transcription-client.js";
@@ -65,12 +66,16 @@ describe("VoiceService provider failure mapping", () => {
     provider.lastTerms = null;
   });
 
-  async function post(args: { accessToken: string; context?: TestContext }) {
+  async function post(args: { accessToken: string; context?: TestContext; acceptLanguage?: string }) {
     const { body, contentType } = multipart();
     return (args.context ?? ctx).app.inject({
       method: "POST",
       url: "/voice/transcribe",
-      headers: { authorization: `Bearer ${args.accessToken}`, "content-type": contentType },
+      headers: {
+        authorization: `Bearer ${args.accessToken}`,
+        "content-type": contentType,
+        ...(args.acceptLanguage ? { "accept-language": args.acceptLanguage } : {}),
+      },
       payload: body,
     });
   }
@@ -289,6 +294,63 @@ describe("VoiceService provider failure mapping", () => {
     assert.match(logged.join("\n"), /text withheld/);
     assert.doesNotMatch(logged.join("\n") + res.body, /\buk\b|uk-UA/);
   });
+
+  const refusals: ReadonlyArray<readonly [string, (args: { detail: string }) => Error]> = [
+    ["OpenAI", ({ detail }) => OpenAI.APIError.generate(400, { error: { message: detail } }, undefined, new Headers())],
+    [
+      "Soniox",
+      ({ detail }) =>
+        new SonioxHttpError({
+          code: "http_error",
+          url: "https://api.soniox.com/v1/transcriptions",
+          method: "POST",
+          statusCode: 400,
+          message: "HTTP 400",
+          bodyText: detail,
+        }),
+    ],
+  ];
+  for (const [name, refusal] of refusals) {
+    it(`tries a recording ${name} refuses with a 400 once more in English, and never names the languages`, async (t) => {
+      const user = await ctx.createUser();
+      const logged: string[] = [];
+      for (const method of ["log", "info", "warn", "error"] as const) {
+        t.mock.method(console, method, (...args: unknown[]) => {
+          logged.push(inspect(args, { depth: null }));
+        });
+      }
+      const attempts: string[][] = [];
+      let englishFails = false;
+      provider.next = async (request) => {
+        attempts.push(request.languages);
+        if (request.languages.length > 1) {
+          const cause = refusal({ detail: "Unsupported languages: 'uk'" });
+          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause });
+        }
+        if (englishFails) {
+          const cause = refusal({ detail: "second failure: bad audio" });
+          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause });
+        }
+        return { text: "recognised in English", durationSeconds: 1 };
+      };
+
+      const saved = await post({ accessToken: user.accessToken, acceptLanguage: "uk-UA" });
+      assert.equal(saved.statusCode, 200);
+      assert.equal(saved.json().text, "recognised in English");
+      assert.deepEqual(attempts, [["en", "uk"], ["en"]]);
+
+      englishFails = true;
+      const failed = await post({ accessToken: user.accessToken, acceptLanguage: "uk-UA" });
+      const failedInEnglish = await post({ accessToken: user.accessToken });
+      assert.equal(failed.statusCode, 400);
+      assert.deepEqual(failed.json(), failedInEnglish.json());
+      assert.deepEqual(attempts.slice(2), [["en", "uk"], ["en"], ["en"]]);
+
+      const output = logged.join("\n");
+      assert.equal(output.match(/languages refused, retried in English/g)?.length, 2);
+      assert.doesNotMatch(output + saved.body + failed.body, /\buk\b|uk-UA/);
+    });
+  }
 
   it("caps an implausible provider cooldown instead of stalling the caller", async () => {
     const user = await ctx.createUser();
