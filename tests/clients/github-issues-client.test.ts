@@ -71,7 +71,7 @@ describe("GithubIssuesClient", () => {
 
     await assert.rejects(
       client().createIssue({ title: "T", body: "secret body", labels: [], signal: AbortSignal.timeout(1_000) }),
-      { message: "GITHUB_ISSUE_CREATE_FAILED status=422" },
+      { message: "GITHUB_ISSUE_CREATE_FAILED status=422", code: 422 },
     );
   });
 });

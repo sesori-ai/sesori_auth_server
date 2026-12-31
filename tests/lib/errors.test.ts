@@ -41,6 +41,22 @@ describe("safeErrorDetails", () => {
     assert.deepEqual(safeErrorDetails({ error }), { errorType: "Error", frames: [] });
   });
 
+  it("drops a message of several lines, a cause and the errors of an AggregateError", () => {
+    const inner = new Error(`inner ${ID}`);
+    for (const error of [
+      new Error(`first ${ID}\nsecond ${ID}\n\n    third ${ID}`),
+      new Error("outer", { cause: inner }),
+      new AggregateError([inner, duplicateKeyError()], `several ${ID}`, { cause: inner }),
+    ]) {
+      const details = safeErrorDetails({ error });
+
+      assert.ok(inspect(error, { depth: null }).includes(ID));
+      assert.equal(inspect(details, { depth: null }).includes(ID), false);
+      assert.deepEqual(Object.keys(details).sort(), ["errorType", "frames"]);
+      assert.ok(details.frames.length > 0);
+    }
+  });
+
   it("names the class of an error that keeps the default name", () => {
     const error = new OpenAI.RateLimitError(429, undefined, "slow down", new Headers());
     assert.equal(safeErrorDetails({ error }).errorType, "RateLimitError");
