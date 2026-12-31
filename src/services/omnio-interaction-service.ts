@@ -1,4 +1,5 @@
 import type { SonioxInteractionsClient } from "../clients/soniox-interactions-client.js";
+import { providerUserReferenceFor } from "../lib/provider-user-reference.js";
 import type { OmnioInteractionReply, OmnioPrimerItem } from "../models/voice-omnio.js";
 import { OMNIO_INSTRUCTIONS, OMNIO_TOOLS } from "./omnio-instructions.js";
 
@@ -6,10 +7,16 @@ import { OMNIO_INSTRUCTIONS, OMNIO_TOOLS } from "./omnio-instructions.js";
 export class OmnioInteractionService {
   readonly #client: Pick<SonioxInteractionsClient, "createInteraction">;
   readonly #voice: string;
+  readonly #pseudonymizationKey: Uint8Array;
 
-  constructor(deps: { client: Pick<SonioxInteractionsClient, "createInteraction">; voice: string }) {
+  constructor(deps: {
+    client: Pick<SonioxInteractionsClient, "createInteraction">;
+    voice: string;
+    pseudonymizationKey: Uint8Array;
+  }) {
     this.#client = deps.client;
     this.#voice = deps.voice;
+    this.#pseudonymizationKey = deps.pseudonymizationKey;
   }
 
   async createInteraction(args: { userId: string; primer: OmnioPrimerItem[] }): Promise<OmnioInteractionReply> {
@@ -19,7 +26,10 @@ export class OmnioInteractionService {
         voice: this.#voice,
         tools: OMNIO_TOOLS,
         primer: args.primer,
-        userId: args.userId,
+        userReference: providerUserReferenceFor({
+          userId: args.userId,
+          pseudonymizationKey: this.#pseudonymizationKey,
+        }),
       },
     });
 

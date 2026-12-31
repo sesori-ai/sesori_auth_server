@@ -234,7 +234,11 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const stateStore = new StateStore();
   const pendingAuthStore = new PendingAuthStore();
 
-  const openai = new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
+  const openai = new OpenAIClient({
+    apiKey: "test-key",
+    model: "gpt-transcribe",
+    pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+  });
   const githubClient = overrides?.githubClient ?? new GithubClient();
   const googleClient = overrides?.googleClient ?? new GoogleClient();
   const appleClient =

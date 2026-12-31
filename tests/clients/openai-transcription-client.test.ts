@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { describe, it } from "node:test";
 import { Transcriptions } from "openai/resources/audio/transcriptions";
+import { Completions } from "openai/resources/chat/completions";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
+import { providerUserReferenceFor } from "../../src/lib/provider-user-reference.js";
 import {
   SPEECH_PRODUCT_NAMES,
   TranscriptionFailure,
@@ -59,7 +61,7 @@ async function expectReason(run: () => Promise<unknown>, reason: TranscriptionFa
 
 describe("OpenAIClient as an AsyncTranscriptionClient", () => {
   function createClient(): OpenAIClient {
-    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
+    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe", pseudonymizationKey: Buffer.alloc(32, 7) });
   }
 
   it("returns metadata duration for a valid sub-second WAV", async (t) => {
@@ -226,5 +228,30 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
         return true;
       },
     );
+  });
+});
+
+describe("OpenAIClient text requests", () => {
+  it("carry a reference derived from the account id, never the id itself", async (t) => {
+    const userId = "64b7f0c2a1b2c3d4e5f60718";
+    const pseudonymizationKey = Buffer.alloc(32, 7);
+    const sent: unknown[] = [];
+    t.mock.method(Completions.prototype, "create", async (body: unknown) => {
+      sent.push(body);
+      return { choices: [{ finish_reason: "stop", message: { content: "text", refusal: null } }] };
+    });
+    const client = new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe", pseudonymizationKey });
+
+    await client.chatCompletion({ system: "s", userMessage: "u", userId });
+    await client.chatCompletionOutcome({ system: "s", userMessage: "u", model: "m", userId });
+
+    assert.equal(sent.length, 2);
+    for (const body of sent) {
+      assert.equal(
+        (body as { safety_identifier: string }).safety_identifier,
+        providerUserReferenceFor({ userId, pseudonymizationKey }),
+      );
+      assert.ok(!JSON.stringify(body).includes(userId));
+    }
   });
 });
