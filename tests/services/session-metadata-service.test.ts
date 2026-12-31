@@ -6,7 +6,7 @@ import { InternalServerError } from "../../src/lib/errors.js";
 import type { DailyUsageRepository } from "../../src/repositories/daily-usage-repo.js";
 import { SessionMetadataService } from "../../src/services/session-metadata-service.js";
 
-describe("SessionMetadataService unusable answers", () => {
+describe("SessionMetadataService failures", () => {
   for (const { answer, kind } of [
     { answer: "marker, not JSON", kind: "not the expected JSON" },
     { answer: '{"title":"marker"}', kind: "not the expected JSON" },
@@ -28,6 +28,28 @@ describe("SessionMetadataService unusable answers", () => {
       await assert.rejects(service.generateMetadata({ userId: "user", firstMessage: "Hello" }), (error) => {
         assert.ok(error instanceof InternalServerError);
         assert.equal(error.debugMessage, `Unusable metadata answer: ${kind}`);
+        assert.equal(inspect(error, { depth: null }).includes("marker"), false);
+        return true;
+      });
+    });
+  }
+
+  for (const { failure, status } of [
+    { failure: Object.assign(new Error("400 marker"), { status: 400, error: { message: "marker" } }), status: "400" },
+    { failure: new Error("marker"), status: "none" },
+  ]) {
+    it(`names only the provider's status (${status}) when the request fails`, async () => {
+      const service = new SessionMetadataService({
+        openai: { chatCompletion: async () => Promise.reject(failure) } as unknown as OpenAIClient,
+        dailyUsageRepo: {
+          incrementMetadataRequestCount: async () => ({ previousCount: 0 }),
+        } as unknown as DailyUsageRepository,
+        model: "test-model",
+      });
+
+      await assert.rejects(service.generateMetadata({ userId: "user", firstMessage: "Hello" }), (error) => {
+        assert.ok(error instanceof InternalServerError);
+        assert.equal(error.debugMessage, `Session metadata completion failed (status ${status})`);
         assert.equal(inspect(error, { depth: null }).includes("marker"), false);
         return true;
       });

@@ -1,5 +1,5 @@
 import { zodResponseFormat } from "openai/helpers/zod";
-import { OpenAIClient } from "../clients/openai-client.js";
+import { readOpenAIErrorStatus, type OpenAIClient } from "../clients/openai-client.js";
 import { InternalServerError, QuotaExceededError } from "../lib/errors.js";
 import { generateMetadataReplySchema } from "../models/api.js";
 import type { DailyUsageRepository } from "../repositories/daily-usage-repo.js";
@@ -69,8 +69,7 @@ export class SessionMetadataService {
       });
     } catch (error) {
       throw new InternalServerError({
-        debugMessage: "OpenAI chat completion failed during metadata generation",
-        nestedError: error,
+        debugMessage: `Session metadata completion failed (status ${readOpenAIErrorStatus({ error }) ?? "none"})`,
       });
     }
 
