@@ -272,12 +272,7 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys and issue reports. For an account deletion, delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
-
-```js
-db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-db.deviceKeys.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-```
+[Account deletion](#account-deletion) removes the account's feedback.
 
 ### Issue reports
 
@@ -318,8 +313,8 @@ share one lease (`mirrorClaimedUntil`), so two instances never open the same iss
 storing its number fails, a later sweep opens a second one; that is accepted. The description, excerpt and
 `contactEmail` are never logged.
 
-An account-deletion request must also delete the user's reports, in this order. The MongoDB documents are the only
-link from the account to its GitHub issues, so delete them last:
+[Account deletion](#account-deletion) removes the user's reports in this order. The MongoDB documents are the only link
+from the account to its GitHub issues, so delete them last:
 
 1. Collect the user's report ids and issue numbers:
 
@@ -1037,7 +1032,7 @@ verified request as bounded JSON on protected stdin—never argv or shell histor
 {"userId":"<verified Mongo account id>","requestId":"<external privacy request id>"}
 ```
 
-This command covers analytics only. A full account-deletion request must also delete the user's `feedback` documents; see [Feedback](#feedback).
+This command covers analytics only. It is the first step of a full [account deletion](#account-deletion).
 
 The command first atomically disables and permanently tombstones the source
 account, then derives the new HMAC pseudonym plus the deletion-only legacy
@@ -1053,6 +1048,111 @@ only request ID and status. If the event delete or target
 handoff fails, the source tombstone remains and rerunning the same request is
 idempotent. Do not run it before the restricted target dataset/table and that
 BigQuery identity exist.
+
+## Account deletion
+
+Account deletion is a manual operator process, run after the request was verified to come from the account's owner. The
+order matters: the statistics keys are derived from the `users` row, so they are saved first; the sign-ins end next, so
+that nothing new is stored; and the `users` row goes last.
+
+The account's data in the `oauth` database:
+
+| Collection | Holds | Removed in |
+| --- | --- | --- |
+| `productAnalyticsEvents` | Desktop product events, by a derived key | Step 1 |
+| `oauthAccounts`, `passwordAccounts` | Sign-in methods, with provider identity or email address | Step 2 |
+| `issueReports` | Issue reports, mirrored to GitHub | Step 3 |
+| `activationStates` | Activation progress | Step 4 |
+| `bridges` | Computers, including removed ones | Step 4 |
+| `dailyUsage` | Usage per day | Step 4 |
+| `deviceKeys` | Enrolled device keys | Step 4 |
+| `deviceTokens` | Push registrations | Step 4 |
+| `feedback` | App feedback | Step 4 |
+| `optionalEmailPreferences`, `optionalEmailSends` | Optional email choice and send history | Step 4 |
+| `settingsConfiguration` | Notification settings per device | Step 4 |
+| `users` | The account itself | Step 6 |
+
+`optionalEmailDailyQuota`, `optionalEmailWebhookEvents`, `serverFailures` and `signInSteps` hold nothing that belongs to
+an account. A new collection that stores account data belongs in this table and in step 4.
+
+**Before starting**, note the account's MongoDB id, its email addresses and provider identities (from `oauthAccounts`
+and `passwordAccounts`; the other systems below are searched by them) and an id for the request. Keep the notes only
+until the request is closed. The `mongosh` commands below share:
+
+```js
+const userId = ObjectId("<verified Mongo account id>")
+```
+
+1. **Save the statistics keys.** Run the
+   [product analytics suppression](#permanent-product-analytics-suppression) with the account id and the request id, and
+   continue only once it reports success. It hands the keys to the analytics platform and deletes the account's
+   `productAnalyticsEvents`. Then run the analytics platform's privacy deletion for the same request id. It covers the
+   warehouse and Google Analytics, and can finish while the next steps run.
+
+2. **End the sign-ins.** Remove the sign-in methods, then make every refresh token invalid:
+
+   ```js
+   db.oauthAccounts.deleteMany({ userId })
+   db.passwordAccounts.deleteMany({ userId })
+   db.users.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 }, $set: { updatedAt: new Date() } })
+   ```
+
+   Then end the account's open connections with the relay's `POST /internal/account-signed-out` call, described in the
+   [relay's README](https://github.com/sesori-ai/sesori_relay_server#calls-from-the-auth-server). Run it in the
+   production environment, which provides `RELAY_WEBHOOK_SECRET`; the header is read from stdin to keep the secret out
+   of the process list:
+
+   ```bash
+   now=$(date +%s)
+   printf 'X-Relay-Secret: %s' "$RELAY_WEBHOOK_SECRET" | curl --fail --show-error -H @- \
+     -H 'Content-Type: application/json' \
+     -d "{\"userId\":\"<verified Mongo account id>\",\"tokensIssuedUpTo\":$now,\"tokensExpireAt\":$((now + 900))}" \
+     https://<relay host>/internal/account-signed-out
+   ```
+
+   Access tokens issued before this point expire within 15 minutes.
+
+3. **Delete the issue reports** and their GitHub issues, in the order given under [Issue reports](#issue-reports).
+
+4. **Delete the rest of the account's documents:**
+
+   ```js
+   const collections = [
+     "activationStates", "bridges", "dailyUsage", "deviceKeys", "deviceTokens", "feedback",
+     "optionalEmailPreferences", "optionalEmailSends", "settingsConfiguration",
+   ]
+   for (const name of collections) db.getCollection(name).deleteMany({ userId })
+   ```
+
+5. **Check that nothing is left.** At least 20 minutes after step 2, when every access token has expired, repeat steps 3
+   and 4. Every count must then be 0:
+
+   ```js
+   for (const name of [...collections, "issueReports", "oauthAccounts", "passwordAccounts"]) {
+     print(name, db.getCollection(name).countDocuments({ userId }))
+   }
+   ```
+
+6. **Delete the `users` row**, once step 1 has succeeded and step 5 shows only zeros:
+
+   ```js
+   db.users.deleteOne({ _id: userId })
+   ```
+
+Other systems that hold data of an account:
+
+| System | What to do |
+| --- | --- |
+| Analytics warehouse and Google Analytics | Covered by step 1. Complete once the privacy deletion for the request id reports success |
+| GitHub issue mirror | Covered by step 3 |
+| Resend | Delete the account's addresses from any contacts. Sent messages expire with Resend's retention |
+| Firebase | Push registrations are unusable after step 4. Crash reports expire with Firebase's retention |
+| Singular and ad platform customer lists | Remove the account's identifiers and addresses, or request their removal |
+| Support mailbox | Delete the conversations with the account's addresses, except the deletion request while it is open |
+| Server and relay logs | Contain account ids; they expire with the log retention |
+| Database backups | Expire with the backup retention. After restoring a backup, repeat the deletions made since it was taken |
+
+The relay and the login server keep only short-lived state in memory, which ends by itself.
 
 ## npm scripts
 
