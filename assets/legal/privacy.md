@@ -105,6 +105,8 @@ Support is provided by email and through in-app issue reports.
 
 On some phones, speech is recognized on the phone itself, and the recording is not sent to Sesori. Otherwise, voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are included with each recording sent to Sesori, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
 
+On some Android devices, Google's ML Kit recognizes speech on the device. It does not send the audio or the text to Google. Google does receive usage data, including the device manufacturer and model, Android version, app name and version, identifiers for the installation and for diagnostics, response times, the size of the input and output, error codes, and the configured languages. Google uses it to run and improve ML Kit and to detect misuse.
+
 ### 3.8 Limited readable feature-processing data
 
 - limited readable inputs and outputs needed to operate specific invoked features, such as session title naming, branch naming, or similar short text feature processing
@@ -229,7 +231,7 @@ We use service providers, analytics providers, attribution providers, and advert
 | OpenAI, L.L.C.                         | Voice transcription and short text feature processing                                                            | United States                                                                                                   |
 | Soniox, Inc.                           | Voice transcription                                                                                              | United States (US regional project)                                                                              |
 | Resend (Plus Five Five, Inc.)          | Sending the emails you ask for in the app, only to your own sign-in address                                                                                                | United States                                                                                                   |
-| Google LLC (Firebase, Google Cloud, and Google Analytics) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, Remote Config, and Crashlytics                          | United States and Google global infrastructure                                                                  |
+| Google LLC (Firebase, Google Cloud, Google Analytics, and ML Kit) | Push notifications, app and website analytics, campaign measurement, restricted analytics storage and processing via BigQuery, Remote Config, and Crashlytics, and usage data from on-device speech recognition on some Android devices                          | United States and Google global infrastructure                                                                  |
 | Meta Platforms Ireland Limited and Meta Platforms, Inc. | Meta Pixel, advertising measurement and optimization, Customer List Custom Audiences, Lookalike Audiences, and related Meta advertising services                          | European Union, United States, and Meta global infrastructure                                                    |
 | Singular Labs, Inc.                    | Mobile install and re-engagement attribution, campaign analytics, deep linking, fraud prevention, and configured advertising-partner postbacks                             | United States and Singular global infrastructure                                                                |
 
@@ -360,7 +362,7 @@ The Sesori Cookie Statement provides the current website technology inventory, c
 
 ## 15. Children's privacy
 
-The official Service is not directed to anyone under 16, except where applicable law in your jurisdiction allows valid consent to personal data processing at a lower age (in Bulgaria, the age is 14 under GDPR Article 8). If you are below the age at which you can validly consent to personal data processing under applicable law, you must not use the Service or submit personal data to us.
+The official Service is not directed to anyone under 16, except where applicable law in your jurisdiction allows valid consent to personal data processing at a lower age (in Bulgaria, the age is 14 under GDPR Article 8). If you are below the age at which you can validly consent to personal data processing under applicable law, you must not use the Service or submit personal data to us. On Android devices, you must be at least 18 years old to use voice input.
 
 If you believe someone under the applicable age has provided us personal data, contact us at [contact@sesori.com](mailto:contact@sesori.com) and we will take appropriate steps to delete it.
 
