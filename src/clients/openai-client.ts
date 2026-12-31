@@ -241,7 +241,7 @@ function readOpenAIErrorString(input: { error: unknown; property: "code" | "type
   return typeof value === "string" ? value : undefined;
 }
 
-function readOpenAIErrorStatus(input: { error: unknown }): number | undefined {
+export function readOpenAIErrorStatus(input: { error: unknown }): number | undefined {
   if (typeof input.error !== "object" || input.error === null) {
     return undefined;
   }
