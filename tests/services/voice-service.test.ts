@@ -325,11 +325,11 @@ describe("VoiceService provider failure mapping", () => {
         attempts.push(request.languages);
         if (request.languages.length > 1) {
           const cause = refusal({ detail: "Unsupported languages: 'uk'" });
-          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause });
+          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause, requestRefused: true });
         }
         if (englishFails) {
           const cause = refusal({ detail: "second failure: bad audio" });
-          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause });
+          throw new TranscriptionFailure(TranscriptionFailureReason.InvalidInput, { cause, requestRefused: true });
         }
         return { text: "recognised in English", durationSeconds: 1 };
       };

@@ -317,6 +317,11 @@ function readCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/** Whether Soniox answered 400, so a different request can still succeed. */
+export function isRequestRefused(error: unknown): boolean {
+  return readStatusCode(error) === 400;
+}
+
 function readStatusCode(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("statusCode" in error)) {
     return undefined;

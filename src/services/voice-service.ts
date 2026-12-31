@@ -144,7 +144,7 @@ export class VoiceService {
     try {
       return await this.#transcriptionClient.transcribe(request);
     } catch (error) {
-      if (request.languages.length <= 1 || !isBadRequest({ error })) {
+      if (request.languages.length <= 1 || !(error instanceof TranscriptionFailure && error.requestRefused)) {
         throw error;
       }
     }
@@ -268,12 +268,6 @@ export class VoiceService {
   static #assertNeverPublicErrorPolicy(policy: never): never {
     throw new TranscriptionInternalError({ debugMessage: `Unhandled transcription public error policy: ${policy}` });
   }
-}
-
-/** The OpenAI SDK puts the HTTP status on `status`, the Soniox SDK on `statusCode`. */
-function isBadRequest(input: { error: unknown }): boolean {
-  const cause = input.error instanceof TranscriptionFailure ? input.error.cause : undefined;
-  return cause instanceof Error && (Reflect.get(cause, "status") ?? Reflect.get(cause, "statusCode")) === 400;
 }
 
 function redactProviderCause(input: { cause: unknown }): unknown {

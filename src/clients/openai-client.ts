@@ -56,7 +56,10 @@ export class OpenAIClient implements AsyncTranscriptionClient {
       const reason = request.signal?.aborted
         ? TranscriptionFailureReason.Cancelled
         : toOpenAITranscriptionFailureReason(error);
-      throw new TranscriptionFailure(reason, { cause: error });
+      throw new TranscriptionFailure(reason, {
+        cause: error,
+        requestRefused: readOpenAIErrorStatus({ error }) === 400,
+      });
     }
   }
 

@@ -195,11 +195,17 @@ export class TranscriptionFailure extends Error {
    * "no provider guidance", not "retry immediately".
    */
   readonly retryAfterSeconds?: number;
+  /** The provider answered 400: it refused the request as sent, so a different request can still succeed. */
+  readonly requestRefused: boolean;
 
-  constructor(reason: TranscriptionFailureReason, options?: { cause?: unknown; retryAfterSeconds?: number }) {
+  constructor(
+    reason: TranscriptionFailureReason,
+    options?: { cause?: unknown; retryAfterSeconds?: number; requestRefused?: boolean },
+  ) {
     super(reason, options);
     this.name = "TranscriptionFailure";
     this.reason = reason;
+    this.requestRefused = options?.requestRefused ?? false;
 
     if (options?.retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = options.retryAfterSeconds;

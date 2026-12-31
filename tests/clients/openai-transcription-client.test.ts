@@ -162,6 +162,15 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     }
   });
 
+  it("marks only a 400 as a refused request", async (t) => {
+    for (const status of [400, 401, 413, 415, 422, 500]) {
+      t.mock.method(Transcriptions.prototype, "create", async () => {
+        throw Object.assign(new Error("refused"), { status });
+      });
+      await assert.rejects(createClient().transcribe(request()), { requestRefused: status === 400 }, String(status));
+    }
+  });
+
   it("classifies an empty successful transcript as unusable audio", async (t) => {
     let text = "";
     t.mock.method(Transcriptions.prototype, "create", async () => ({ text }));
