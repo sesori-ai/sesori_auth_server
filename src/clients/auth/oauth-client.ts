@@ -46,11 +46,16 @@ export abstract class OAuthClient {
 
     const json = await response.json();
     if (json.error) {
-      throw new BadGatewayError({ debugMessage: `TOKEN_EXCHANGE_REJECTED: ${JSON.stringify(json.error)}` });
+      throw new BadGatewayError({ debugMessage: `TOKEN_EXCHANGE_REJECTED: ${oauthErrorCode({ error: json.error })}` });
     }
 
     return json as Record<string, unknown>;
   }
 
   protected abstract resolveIdentity(tokens: OAuthTokens, params: OAuthExchangeParams): Promise<OAuthIdentity>;
+}
+
+/** OAuth error codes are short names such as `invalid_grant`. Anything else a provider writes there is not logged. */
+function oauthErrorCode(args: { error: unknown }): string {
+  return typeof args.error === "string" && /^[a-z_]{1,64}$/.test(args.error) ? args.error : "unknown";
 }
