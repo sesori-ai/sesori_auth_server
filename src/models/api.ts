@@ -341,7 +341,10 @@ export const sendNotificationBodySchema = z.discriminatedUnion("category", [
 ]);
 export type SendNotificationBody = z.infer<typeof sendNotificationBodySchema>;
 
-// The collapseKey the notification was sent with. APNs allows at most 64 bytes.
+// The collapseKey the notification was sent with. The bridge makes it unique per
+// announcement: announcing the same item again uses a new key, so this names
+// exactly that announcement, while inboxItemId names the item. APNs allows at
+// most 64 bytes.
 export const dismissNotificationBodySchema = z.strictObject({
   collapseKey: z.string().min(1).max(64),
 });

@@ -305,6 +305,10 @@ export class NotificationService {
 
   // Asks the user's devices to remove a notification that was dealt with
   // elsewhere. The push is silent (no title or body) and nothing is stored.
+  // collapseKey names exactly one announcement, so a late dismissal never
+  // removes a newer notification about the same item. It does not recall a
+  // notification still queued for an offline Android device: that one can show
+  // up after the dismissal, until the app clears it when the Inbox next loads.
   // Only the settings-required categories are ever taken back, so a token
   // without a deviceId, which never receives those, is left out. Settings don't
   // filter: a device may have shown the notification before it was muted.
@@ -326,9 +330,6 @@ export class NotificationService {
         eventType: NotificationEventType.NotificationDismissed,
         collapseKey,
       },
-      // The same collapse key also replaces the notification itself while an
-      // offline device has not received it yet.
-      android: { collapseKey },
       // What APNs requires of a push that only wakes the app.
       apns: {
         headers: { "apns-push-type": "background", "apns-priority": "5" },

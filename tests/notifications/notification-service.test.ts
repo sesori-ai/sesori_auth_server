@@ -534,7 +534,6 @@ describe("NotificationService", () => {
 
     const silent = {
       data: { category: "sesori_inbox", eventType: "notification_dismissed", collapseKey: "12345" },
-      android: { collapseKey: "12345" },
       apns: {
         headers: { "apns-push-type": "background", "apns-priority": "5" },
         payload: { aps: { contentAvailable: true } },
@@ -547,6 +546,37 @@ describe("NotificationService", () => {
         { fid: "fid-b", ...silent },
       ],
     ]);
+  });
+
+  it("dismisses only the announcement it names when the item was announced again", async () => {
+    const tokenRepo = createMockDeviceTokenRepo([
+      { userId: "user-1", token: "token-a", platform: "android", deviceId: "device-a" },
+    ]);
+    const messaging = createMockMessaging([{ success: true }]);
+    const service = new NotificationService(tokenRepo.repo, messaging.messaging, allowAllSettings);
+    const announce = (collapseKey: string) =>
+      service.sendToUser("user-1", {
+        category: NotificationCategory.SesoriInbox,
+        priority: InboxPriority.Urgent,
+        title: "Sesori",
+        body: "Sign the form",
+        collapseKey,
+        data: { category: "sesori_inbox", inboxItemId: "todo-1" },
+      });
+
+    await announce("first");
+    await announce("second");
+    await service.dismissForUser({ userId: "user-1", collapseKey: "first" });
+
+    const [first, second, dismissal] = messaging.calls.map(
+      ([message]) =>
+        message as { data: Record<string, string>; android?: { notification: { tag: string } }; apns: unknown },
+    );
+    assert.equal(first?.android?.notification.tag, "first");
+    assert.equal(second?.android?.notification.tag, "second");
+    assert.partialDeepStrictEqual(second?.apns, { headers: { "apns-collapse-id": "second" } });
+    assert.equal(first?.data.inboxItemId, second?.data.inboxItemId);
+    assert.equal(dismissal?.data.collapseKey, "first");
   });
 
   it("dismisses nothing without a device, without FCM, or when FCM refuses", async (t) => {
