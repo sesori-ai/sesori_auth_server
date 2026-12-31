@@ -129,8 +129,8 @@ export type RealtimeProviderEvent =
 export class RealtimeTranscriptionFailure extends Error {
   readonly reason: RealtimeTranscriptionFailureReason;
 
-  constructor(reason: RealtimeTranscriptionFailureReason, options?: { cause?: unknown }) {
-    super(reason, options);
+  constructor(reason: RealtimeTranscriptionFailureReason) {
+    super(reason);
     this.name = "RealtimeTranscriptionFailure";
     this.reason = reason;
   }
@@ -173,6 +173,7 @@ export type TranscriptionRequest = {
   audio: Buffer;
   filename: string;
   mimeType: string;
+  languages: string[];
   signal?: AbortSignal;
 };
 
@@ -182,9 +183,21 @@ export type TranscriptionResult = {
 };
 
 /**
- * The single failure type provider clients throw. The original error is kept
- * only as `cause` for local debugging and is never surfaced to a client.
+ * All that is kept of a provider's error. Its own text can name the speaker's languages or repeat what was said, so the
+ * error itself is never attached as a `cause`, stored or logged.
  */
+export type ProviderErrorDetails = {
+  readonly provider: "openai" | "soniox";
+  readonly status: number | undefined;
+  readonly requestId: string | undefined;
+};
+
+/** A provider writes its request id itself, so one that doesn't look like an id is dropped. */
+export function toProviderRequestId(value: unknown): string | undefined {
+  return typeof value === "string" && /^[\w-]{16,64}$/.test(value) ? value : undefined;
+}
+
+/** The single failure type provider clients throw. */
 export class TranscriptionFailure extends Error {
   readonly reason: TranscriptionFailureReason;
   /**
@@ -194,14 +207,27 @@ export class TranscriptionFailure extends Error {
    * "no provider guidance", not "retry immediately".
    */
   readonly retryAfterSeconds?: number;
+  readonly providerError?: ProviderErrorDetails;
 
-  constructor(reason: TranscriptionFailureReason, options?: { cause?: unknown; retryAfterSeconds?: number }) {
-    super(reason, options);
+  constructor(
+    reason: TranscriptionFailureReason,
+    options?: { providerError?: ProviderErrorDetails; retryAfterSeconds?: number },
+  ) {
+    super(reason);
     this.name = "TranscriptionFailure";
     this.reason = reason;
+    this.providerError = options?.providerError;
 
     if (options?.retryAfterSeconds !== undefined) {
       this.retryAfterSeconds = options.retryAfterSeconds;
     }
+  }
+
+  /**
+   * The provider refused the request as sent, so a different request can still succeed. Soniox answers 400 to a
+   * language it doesn't take. OpenAI documents no status for that, so 422 counts too.
+   */
+  get requestRefused(): boolean {
+    return this.providerError?.status === 400 || this.providerError?.status === 422;
   }
 }

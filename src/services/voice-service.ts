@@ -11,11 +11,14 @@ import {
   TranscriptionTimeoutError,
   TranscriptionUnavailableError,
   TranscriptionUnusableAudioError,
+  safeErrorType,
 } from "../lib/errors.js";
 import {
   AsyncTranscriptionPublicErrorPolicy,
   TranscriptionFailure,
   TranscriptionFailureReason,
+  type TranscriptionRequest,
+  type TranscriptionResult,
 } from "../types/transcription.js";
 
 /**
@@ -23,8 +26,6 @@ import {
  * Deliberately longer than the generic 1-second transient default.
  */
 const CAPACITY_FALLBACK_RETRY_AFTER_SECONDS = 5;
-const REDACTED_HEADER_VALUE = "[redacted]";
-const SENSITIVE_HEADER_NAMES = new Set(["authorization", "cookie", "proxy-authorization"]);
 
 /** Raised when the client disconnected, so no response should be written. */
 export class TranscriptionCancelledError extends Error {
@@ -73,6 +74,7 @@ export class VoiceService {
     fileBuffer: Buffer;
     filename: string;
     mimetype: string;
+    languages: string[];
     signal?: AbortSignal;
   }): Promise<{ text: string; dailySecondsRemaining: number }> {
     const usedSeconds = await this.#dailyUsageRepo.getDailyTranscriptionSeconds(args.userId);
@@ -88,10 +90,11 @@ export class VoiceService {
     let text: string;
     let durationSeconds: number;
     try {
-      ({ text, durationSeconds } = await this.#transcriptionClient.transcribe({
+      ({ text, durationSeconds } = await this.#transcribeOrRetryInEnglish({
         audio: args.fileBuffer,
         filename: args.filename,
         mimeType: args.mimetype,
+        languages: args.languages,
         signal: args.signal,
       }));
     } catch (error) {
@@ -125,12 +128,29 @@ export class VoiceService {
     return { text, dailySecondsRemaining };
   }
 
+  /**
+   * A provider that refuses one language refuses the whole recording, so it gets one more try in English. The first
+   * error is dropped. A refusal over the audio itself also takes this path.
+   */
+  async #transcribeOrRetryInEnglish(request: TranscriptionRequest): Promise<TranscriptionResult> {
+    try {
+      return await this.#transcriptionClient.transcribe(request);
+    } catch (error) {
+      if (request.languages.length <= 1 || !(error instanceof TranscriptionFailure && error.requestRefused)) {
+        throw error;
+      }
+    }
+
+    console.warn("[VoiceService] languages refused, retried in English");
+    return this.#transcriptionClient.transcribe({ ...request, languages: ["en"] });
+  }
+
   /** Maps the closed provider-neutral failure enum onto the configured public API contract. */
   static #toApiError(input: { error: unknown; publicErrorPolicy: AsyncTranscriptionPublicErrorPolicy }): Error {
     if (!(input.error instanceof TranscriptionFailure)) {
       return new TranscriptionInternalError({
         debugMessage: "Transcription failed",
-        nestedError: redactProviderCause({ cause: input.error }),
+        nestedError: { errorType: safeErrorType({ error: input.error }) },
       });
     }
 
@@ -138,7 +158,7 @@ export class VoiceService {
       return new TranscriptionCancelledError();
     }
 
-    const cause = redactProviderCause({ cause: input.error.cause });
+    const cause = { reason: input.error.reason, ...input.error.providerError };
     switch (input.publicErrorPolicy) {
       // COMPATIBILITY 2026-08-27 (v0.1.0): Released apps expect every OpenAI provider failure to retain
       // HTTP 500/internal_server_error. Keep the detailed reason only for the additive retryable boolean. Remove this
@@ -240,46 +260,4 @@ export class VoiceService {
   static #assertNeverPublicErrorPolicy(policy: never): never {
     throw new TranscriptionInternalError({ debugMessage: `Unhandled transcription public error policy: ${policy}` });
   }
-}
-
-function redactProviderCause(input: { cause: unknown }): unknown {
-  if (input.cause === null || typeof input.cause !== "object") {
-    return input.cause;
-  }
-
-  if (input.cause instanceof Error) {
-    const redactedCause = redactProviderCause({ cause: input.cause.cause });
-    const redactedError = new Error(input.cause.message, { cause: redactedCause });
-    redactedError.name = input.cause.name;
-    redactedError.stack = input.cause.stack;
-    Object.assign(redactedError, input.cause);
-
-    const headers = Reflect.get(input.cause, "headers");
-    if (headers !== null && typeof headers === "object") {
-      Object.assign(redactedError, { headers: redactHeaders({ headers }) });
-    }
-
-    Object.defineProperty(redactedError, "cause", { value: redactedCause, configurable: true, writable: true });
-    return redactedError;
-  }
-
-  const headers = Reflect.get(input.cause, "headers");
-  if (headers === null || typeof headers !== "object") {
-    return input.cause;
-  }
-
-  return { ...input.cause, headers: redactHeaders({ headers }) };
-}
-
-function redactHeaders(input: { headers: object }): Record<PropertyKey, unknown> {
-  const redactedHeaders: Record<PropertyKey, unknown> = {};
-  for (const key of Reflect.ownKeys(input.headers)) {
-    redactedHeaders[key] = isSensitiveHeaderName({ key }) ? REDACTED_HEADER_VALUE : Reflect.get(input.headers, key);
-  }
-
-  return redactedHeaders;
-}
-
-function isSensitiveHeaderName(input: { key: PropertyKey }): boolean {
-  return typeof input.key === "string" && SENSITIVE_HEADER_NAMES.has(input.key.toLowerCase());
 }

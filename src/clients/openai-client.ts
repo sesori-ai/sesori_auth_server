@@ -5,6 +5,7 @@ import type { AsyncTranscriptionClient } from "./async-transcription-client.js";
 import {
   TranscriptionFailure,
   TranscriptionFailureReason,
+  toProviderRequestId,
   type TranscriptionRequest,
   type TranscriptionResult,
 } from "../types/transcription.js";
@@ -39,7 +40,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
           {
             file,
             model: this.#model,
-            languages: ["en"],
+            languages: request.languages,
             response_format: "json",
           },
           { signal: request.signal },
@@ -56,7 +57,13 @@ export class OpenAIClient implements AsyncTranscriptionClient {
       const reason = request.signal?.aborted
         ? TranscriptionFailureReason.Cancelled
         : toOpenAITranscriptionFailureReason(error);
-      throw new TranscriptionFailure(reason, { cause: error });
+      throw new TranscriptionFailure(reason, {
+        providerError: {
+          provider: "openai",
+          status: readOpenAIErrorStatus({ error }),
+          requestId: error instanceof OpenAI.APIError ? toProviderRequestId(error.requestID) : undefined,
+        },
+      });
     }
   }
 

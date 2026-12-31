@@ -410,6 +410,23 @@ describe("voice realtime route", () => {
       socket.terminate();
     });
 
+    it("passes the languages of the upgrade request on, and English alone without the header", async () => {
+      const user = await ctx.createUser();
+      for (const [header, languages] of [
+        [{ "accept-language": "ro-RO,de-DE" }, ["en", "ro", "de"]],
+        [{}, ["en"]],
+      ] as const) {
+        const socket = await ctx.app.injectWS("/voice/realtime", {
+          headers: { authorization: `Bearer ${user.accessToken}`, ...header },
+        });
+        const ready = nextMessage(socket);
+        socket.send(validStartFrame());
+        await ready;
+        assert.deepEqual(realtimeService.starts.at(-1)?.languages, languages);
+        socket.terminate();
+      }
+    });
+
     it("accepts and ignores the project key a 1.16 app sends in its start frame", async () => {
       const user = await ctx.createUser();
       const socket = await ctx.app.injectWS("/voice/realtime", {
@@ -484,7 +501,7 @@ describe("voice realtime route", () => {
       };
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -764,7 +781,7 @@ describe("voice realtime route", () => {
       const localRealtimeService = new FakeRealtimeService();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -793,7 +810,7 @@ describe("voice realtime route", () => {
       const timeouts = new RecordingTimeoutScheduler();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy({ firstFrameTimeoutMs: 5_000 }),
         state: "awaiting_start",
@@ -826,7 +843,7 @@ describe("voice realtime route", () => {
 
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy({ firstFrameTimeoutMs: 5_000 }),
         state: "awaiting_start",
@@ -854,7 +871,7 @@ describe("voice realtime route", () => {
       const timeouts = new RecordingTimeoutScheduler();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy({ firstFrameTimeoutMs: 5_000 }),
         state: "awaiting_start",
@@ -887,7 +904,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -907,7 +924,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -937,7 +954,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -1010,7 +1027,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -1170,7 +1187,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: {} as never,
+        request: { headers: {} } as never,
         realtimeService: new FakeRealtimeService(),
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",
@@ -1314,7 +1331,7 @@ describe("voice realtime route", () => {
       const socket = new FakeSocket();
       startRealtimeSocket({
         socket: socket.websocket,
-        request: { user: { userId: "6a7603577dee429b4d11b17a" } } as never,
+        request: { headers: {}, user: { userId: "6a7603577dee429b4d11b17a" } } as never,
         realtimeService: localRealtimeService,
         routePolicy: testRoutePolicy(),
         state: "awaiting_start",

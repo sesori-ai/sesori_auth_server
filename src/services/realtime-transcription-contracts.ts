@@ -27,6 +27,7 @@ export type RealtimeTranscriptionPolicy = {
 export type RealtimeStartRequest = {
   readonly userId: string;
   readonly audio: RealtimeAudioFormat;
+  readonly languages: string[];
   readonly callbacks: RealtimeSessionCallbacks;
   readonly signal: AbortSignal;
 };

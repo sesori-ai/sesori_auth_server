@@ -99,6 +99,7 @@ export class RealtimeSessionController implements RealtimeTranscriptionSession {
     try {
       this.#provider = await client.connect({
         audio: this.#request.audio,
+        languages: this.#request.languages,
         maxAudioDurationMs: this.#providerLimitSeconds * 1_000,
         signal: this.#providerSignal,
         onEvent: (event) => this.#handleProviderEvent(event),

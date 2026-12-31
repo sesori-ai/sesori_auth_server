@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { TranscriptionFailure, TranscriptionFailureReason } from "../types/transcription.js";
+import {
+  type ProviderErrorDetails,
+  toProviderRequestId,
+  TranscriptionFailure,
+  TranscriptionFailureReason,
+} from "../types/transcription.js";
 
 /**
  * Mandatory validation boundary for every Soniox SDK value the service consumes.
@@ -51,8 +56,8 @@ export type ValidatedTranscription = {
   audioDurationMs: number;
 };
 
-function fail(reason: TranscriptionFailureReason, cause?: unknown): never {
-  throw new TranscriptionFailure(reason, { cause });
+function fail(reason: TranscriptionFailureReason): never {
+  throw new TranscriptionFailure(reason);
 }
 
 /**
@@ -86,7 +91,7 @@ function isQuotaExhaustion(errorType: string | null | undefined): boolean {
 export function parseUploadedFileId(value: unknown): string {
   const result = uploadedFileSchema.safeParse(value);
   if (!result.success) {
-    fail(TranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(TranscriptionFailureReason.MalformedOutput);
   }
 
   return result.data.id;
@@ -101,7 +106,7 @@ export function parseUploadedFileId(value: unknown): string {
 export function parseCreatedTranscriptionId(value: unknown): string {
   const result = createdTranscriptionSchema.safeParse(value);
   if (!result.success) {
-    fail(TranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(TranscriptionFailureReason.MalformedOutput);
   }
 
   return result.data.id;
@@ -120,7 +125,7 @@ export function parseCreatedTranscriptionId(value: unknown): string {
 export function parseTranscription(value: unknown, expectedId: string): ValidatedTranscription {
   const result = completedTranscriptionSchema.safeParse(value);
   if (!result.success) {
-    fail(TranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(TranscriptionFailureReason.MalformedOutput);
   }
 
   const { id, status, audio_duration_ms: audioDurationMs, error_type: errorType } = result.data;
@@ -166,7 +171,7 @@ export function parseTranscription(value: unknown, expectedId: string): Validate
 export function parseTranscriptText(value: unknown): string {
   const result = transcriptSchema.safeParse(value);
   if (!result.success) {
-    fail(TranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(TranscriptionFailureReason.MalformedOutput);
   }
 
   if (result.data.text.trim().length === 0) {
@@ -315,6 +320,16 @@ function readCode(error: unknown): string | undefined {
 
   const { code } = error as { code?: unknown };
   return typeof code === "string" ? code : undefined;
+}
+
+/** What may be kept of a Soniox error. The request id is in the answer's JSON body, which is otherwise dropped. */
+export function toProviderErrorDetails(error: unknown): ProviderErrorDetails {
+  const body = typeof error === "object" && error !== null && "bodyText" in error ? String(error.bodyText) : "";
+  return {
+    provider: "soniox",
+    status: readStatusCode(error),
+    requestId: toProviderRequestId(/"request_id"\s*:\s*"([^"]*)"/.exec(body)?.[1]),
+  };
 }
 
 function readStatusCode(error: unknown): number | undefined {

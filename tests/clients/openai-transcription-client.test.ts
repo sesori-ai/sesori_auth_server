@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { describe, it } from "node:test";
 import { Transcriptions } from "openai/resources/audio/transcriptions";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
@@ -16,6 +17,7 @@ function request(overrides: RequestOverrides = {}) {
     audio: overrides.audio ?? Buffer.from("fake-audio"),
     filename: overrides.filename ?? "voice.m4a",
     mimeType: overrides.mimeType ?? "audio/m4a",
+    languages: ["en", "ro"],
     ...(overrides.signal ? { signal: overrides.signal } : {}),
   };
 }
@@ -102,7 +104,7 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
 
     const { file, ...rest } = captured;
     assert.ok(file);
-    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en"], response_format: "json" });
+    assert.deepEqual(rest, { model: "gpt-transcribe", languages: ["en", "ro"], response_format: "json" });
     assert.equal(result.text, "ok");
   });
 
@@ -161,6 +163,19 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
     }
   });
 
+  it("marks a 400 and a 422 as a refused request", async (t) => {
+    for (const status of [400, 401, 413, 415, 422, 500]) {
+      t.mock.method(Transcriptions.prototype, "create", async () => {
+        throw Object.assign(new Error("refused"), { status });
+      });
+      await assert.rejects(
+        createClient().transcribe(request()),
+        { requestRefused: status === 400 || status === 422 },
+        String(status),
+      );
+    }
+  });
+
   it("classifies an empty successful transcript as unusable audio", async (t) => {
     let text = "";
     t.mock.method(Transcriptions.prototype, "create", async () => ({ text }));
@@ -191,7 +206,7 @@ describe("OpenAIClient as an AsyncTranscriptionClient", () => {
       () => createClient().transcribe(request()),
       (error: unknown) => {
         assert.ok(error instanceof TranscriptionFailure);
-        assert.ok(!error.message.includes(secret));
+        assert.ok(!inspect(error, { depth: null, showHidden: true }).includes(secret));
         return true;
       },
     );

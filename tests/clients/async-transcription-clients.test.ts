@@ -73,6 +73,7 @@ function createClient(
 function request(overrides: Partial<{ signal: AbortSignal }> = {}) {
   return {
     audio: Buffer.from("fake-audio"),
+    languages: ["en", "ro"],
     filename: "voice.m4a",
     mimeType: "audio/m4a",
     ...(overrides.signal ? { signal: overrides.signal } : {}),
@@ -140,7 +141,7 @@ describe("SonioxTranscriptionClient", () => {
     assert.deepEqual(cleanup, ["stt.delete", "files.delete"]);
   });
 
-  it("always sends the topic as context", async () => {
+  it("always sends the topic as context, and the languages as hints", async () => {
     let captured: unknown;
     const sdk = createFakeSdk().sdk;
     sdk.stt.create = async (options) => {
@@ -150,7 +151,7 @@ describe("SonioxTranscriptionClient", () => {
     const general = [{ key: "topic", value: "Dictating instructions to an AI assistant" }];
 
     await createClient(sdk).transcribe(request());
-    assert.deepEqual((captured as { context?: unknown }).context, { general });
+    assert.partialDeepStrictEqual(captured, { context: { general }, language_hints: ["en", "ro"] });
   });
 
   it("cleans up provider resources even when the transcript fetch fails", async () => {
@@ -319,6 +320,18 @@ describe("SonioxTranscriptionClient", () => {
       () => createClient(failing.sdk).transcribe(request()),
       TranscriptionFailureReason.ProviderRejected,
     );
+  });
+
+  it("marks a 400 and a 422 as a refused request", async () => {
+    for (const statusCode of [400, 401, 413, 415, 422, 500]) {
+      const failing = createFakeSdk({
+        create: async () => {
+          throw Object.assign(new Error("refused"), { statusCode });
+        },
+      });
+      const run = createClient(failing.sdk).transcribe(request());
+      await assert.rejects(run, { requestRefused: statusCode === 400 || statusCode === 422 }, String(statusCode));
+    }
   });
 
   it("maps an unusable-audio provider error to invalid_input", async () => {

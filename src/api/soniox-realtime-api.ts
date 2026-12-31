@@ -76,14 +76,14 @@ const sdkErrorMetadataSchema = z
   })
   .strict();
 
-function fail(reason: RealtimeTranscriptionFailureReason, cause?: unknown): never {
-  throw new RealtimeTranscriptionFailure(reason, { cause });
+function fail(reason: RealtimeTranscriptionFailureReason): never {
+  throw new RealtimeTranscriptionFailure(reason);
 }
 
 export function parseSonioxRealtimeResult(value: unknown, options: SonioxRealtimeParseOptions): RealtimeProviderEvent {
   const result = resultSchema.safeParse(value);
   if (!result.success) {
-    fail(RealtimeTranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(RealtimeTranscriptionFailureReason.MalformedOutput);
   }
 
   if (
@@ -135,7 +135,7 @@ export function parseSonioxRealtimeResult(value: unknown, options: SonioxRealtim
 export function parseSonioxRealtimeError(value: unknown): never {
   const result = errorPayloadSchema.safeParse(value);
   if (!result.success) {
-    fail(RealtimeTranscriptionFailureReason.MalformedOutput, result.error.issues);
+    fail(RealtimeTranscriptionFailureReason.MalformedOutput);
   }
 
   fail(reasonFromStatusCode(result.data.error_code));
