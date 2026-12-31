@@ -101,9 +101,15 @@ the flow if polling then reports `expired`.
 | ------ | ------------------ | ------ | --------------------------------------------------------------- |
 | `POST` | `/auth/refresh`    | No     | Refresh access token (requires `refreshToken` body)             |
 | `GET`  | `/auth/me`         | Bearer | Get current user profile + registered `bridges[]`               |
-| `POST` | `/auth/logout`     | Bearer | Logout (increments token version; old refresh tokens are rejected) |
-| `POST` | `/auth/revoke`     | Bearer | Revoke refresh tokens (token version) and soft-revoke all registered bridges |
+| `POST` | `/auth/logout`     | Bearer | Sign out everywhere (increments token version; old refresh tokens are rejected, open relay connections close). An app that signs out only its own device doesn't call it |
+| `POST` | `/auth/revoke`     | Bearer | Sign out everywhere, as above, and soft-revoke all registered bridges |
 | `GET`  | `/auth/public-key` | No     | Get RS256 public key (PEM) — used by relay for JWT verification |
+
+Signing out everywhere ends open connections: the server asks the relay (`POST /internal/account-signed-out`) to close
+all relay connections of the account and to refuse its older access tokens until they expire. Signing in again works
+right away. The call runs in the background with a 3-second timeout and at most three attempts, so the sign-out never
+waits for it or fails because of it. A failure is logged with its error type only and counted under
+[Server failures](#server-failures).
 
 Every `user` object (sign-in replies, `/auth/refresh`, `/auth/session/status` and `/auth/me`) carries `email`: the
 account's own address, or `null` when the provider never shared one (for example a GitHub account with a private
@@ -198,7 +204,7 @@ Up to **50 non-revoked bridges per user**; registration beyond the cap returns 4
 | -------- | -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST`   | `/auth/bridges`            | Bearer | Idempotent registration. Body: `{ name, platform, bridgeId?, hostKey?, kind? }`, where `kind` (`desktop` or `cli`) records the install kind (returned in summaries and used for analytics) and an absent value leaves any stored kind unchanged. An owned non-revoked `bridgeId` updates that bridge (200), storing a non-null `hostKey`; otherwise a non-null `hostKey` updates the caller's non-revoked bridge with that key, most recently seen first (200); otherwise a new bridge is minted server-side (201). An absent or `null` `hostKey` never matches and never clears a stored key. |
 | `GET`    | `/auth/bridges`            | Bearer | List the user's non-revoked bridges                                                                                                       |
-| `DELETE` | `/auth/bridges/:bridgeId`  | Bearer | Soft-revoke a bridge (404 if unknown, another user's, or already revoked)                                                                 |
+| `DELETE` | `/auth/bridges/:bridgeId`  | Bearer | Soft-revoke a bridge and close its open relay connection, no other one (404 if unknown, another user's, or already revoked)               |
 
 ### Key directory
 
@@ -325,10 +331,11 @@ The MongoDB documents are the only link from an account to its GitHub issues, so
 
 Every answer of 500 or above adds one to a counter per UTC day, route template, status and error type in the
 `serverFailures` collection. Nothing else is stored: no account, address, text or message. `errorType` is the name of
-one of our own error classes, otherwise `unknown`. Three failures that no answer shows are counted the same way, with
+one of our own error classes, otherwise `unknown`. Four failures that no answer shows are counted the same way, with
 status 500 and one of these names as `route`: `background soniox-cleanup` (Soniox kept a file or job we tried to
-delete), `background issue-report-mirror` (a stored report did not reach GitHub, the sweep tries again) and
-`background transcription-usage-write` (a transcription was not added to the daily usage). MongoDB deletes a
+delete), `background issue-report-mirror` (a stored report did not reach GitHub, the sweep tries again),
+`background transcription-usage-write` (a transcription was not added to the daily usage) and
+`background relay-connection-close` (the relay was not reached to close an account's connections). MongoDB deletes a
 counter 30 days after its day.
 
 ### Notifications
@@ -564,12 +571,12 @@ The deployed image decrypts `env/app/prod.env` itself at startup (`src/lib/encry
 | `APPLE_TEAM_ID`                | Apple Developer Team ID                                                                                                                                                                     |
 | `APPLE_KEY_ID`                 | Apple Sign in with Apple key ID                                                                                                                                                             |
 | `APPLE_PRIVATE_KEY`            | Apple `.p8` private key (PEM string, `\n`-escaped)                                                                                                                                          |
-| `RELAY_URL`                    | Relay server WebSocket URL                                                                                                                                                                  |
+| `RELAY_URL`                    | Required. Relay server WebSocket URL (`wss://…`). The server's own calls go to the same host over HTTPS. |
 | `GIT_COMMIT_SHA`               | Optional fallback for the commit reported by `GET /version`, used only when the image carries none (a build context without `.git`). Docker builds from a git checkout, including DigitalOcean App Platform deploys, need nothing set. Any value that is not a hex commit id is ignored; it never fails startup. |
 | `AUTH_BASE_URL`                | Public base URL of this service. Used to build the OAuth `redirect_uri` for the pending-confirmation flow. Must match each provider's registered URI. Defaults to `https://api.sesori.com`. |
 | `PENDING_AUTH_MAX_SESSIONS`    | Max concurrent pending OAuth sessions in-memory. Default `10000` (~10 MB).                                                                                                                  |
 | `PENDING_AUTH_POLL_TIMEOUT_MS` | Max long-poll duration on `/auth/session/status`. Default `30000`.                                                                                                                          |
-| `RELAY_WEBHOOK_SECRET`         | Shared secret authenticating the relay on `/internal/*` endpoints.                                                                                                                          |
+| `RELAY_WEBHOOK_SECRET`         | Required. Secret shared with the relay. It authenticates the relay on our `/internal/*` endpoints and our calls to the relay's. |
 | `RESEND_API_KEY`               | Required. Resend API key for transactional email (`POST /desktop-link/email`). |
 | `TRANSACTIONAL_EMAIL_FROM`     | Required. From address for transactional email, as `address` or `Name <address>`, on a domain verified in the same Resend account. |
 | `ASYNC_TRANSCRIPTION_PROVIDER` | Async transcription provider: `openai` (default) or `soniox`. Selected once at startup; a failed request is never retried against the other provider. |
@@ -703,6 +710,7 @@ a constant; the drains that must fit inside it are not:
 | Realtime session disposal    | `REALTIME_DISPOSE_TIMEOUT_MS` (default 15s, max 20s) | Awaited to completion **before** the HTTP server closes |
 | Bridge notification debounce | 15s, fixed in code                            | Started early, awaited after the HTTP server closes |
 | Activation reminders         | 15s, fixed in code                            | Started early, awaited after the HTTP server closes |
+| Relay connection calls       | 13s, fixed in code                            | Started early, awaited after the HTTP server closes |
 
 Realtime disposal is the only one on the critical path, because a session's
 terminal frame must be written before `@fastify/websocket` closes the client

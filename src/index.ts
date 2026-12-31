@@ -70,6 +70,8 @@ import { SignInStepService } from "./services/sign-in-step-service.js";
 import { OptionalEmailRecipientRepository } from "./repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "./services/desktop-link-email-service.js";
 import { ResendEmailClient } from "./clients/resend-email-client.js";
+import { RelayClient } from "./clients/relay-client.js";
+import { RelayConnectionService } from "./services/relay-connection-service.js";
 import { createShutdownHandler } from "./shutdown.js";
 import { createOptionalEmailRouteServices } from "./optional-email-composition.js";
 
@@ -168,7 +170,12 @@ async function main() {
   });
   const notificationService = new NotificationService(deviceTokenRepo, messaging, settingsService);
   const bridgeStateTracker = new BridgeStateTracker({ notificationService });
-  const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker });
+  const relayConnectionService = new RelayConnectionService({
+    relay: new RelayClient({ relayUrl: config.RELAY_URL, secret: config.RELAY_WEBHOOK_SECRET }),
+    onCallFailed: (args) =>
+      serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
+  });
+  const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
   const activationService = new ActivationService({
     activationStateRepo,
     bridgeRepo,
@@ -224,6 +231,7 @@ async function main() {
     passwordAccountRepo,
     deviceTokenRepo,
     bridgeService,
+    relayConnectionService,
     emailResolver: new OptionalEmailRecipientRepository(dbAccessor),
   });
 
@@ -381,7 +389,7 @@ async function main() {
       { drainReleasedReads: () => serverFailureService.drain() },
       { drainReleasedReads: () => signInStepService.drain() },
     ],
-    producers: [bridgeStateTracker, activationReminderService, issueReportService],
+    producers: [bridgeStateTracker, activationReminderService, issueReportService, relayConnectionService],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),
   });

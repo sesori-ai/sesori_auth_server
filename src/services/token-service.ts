@@ -7,9 +7,10 @@ import {
 } from "../models/jwt.js";
 import { InternalServerError } from "../lib/errors.js";
 
-// Short-lived: access tokens are stateless, so expiry is the only thing that
-// invalidates them (logout/revoke only cuts off refresh via tokenVersion).
-const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+// Short-lived: access tokens are stateless, so on this server expiry is the only
+// thing that invalidates them (logout/revoke cuts off refresh via tokenVersion).
+// The relay also refuses the ones issued before a logout or revoke.
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export class TokenService {

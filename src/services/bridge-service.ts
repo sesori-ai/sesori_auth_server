@@ -4,6 +4,7 @@ import type { BridgePlatform, BridgeSummary } from "../models/api.js";
 import { BridgeConnectionNotificationPolicy, BridgeStatus, type BridgeKind } from "../models/bridge.js";
 import type { BridgeRepository } from "../repositories/bridge-repo.js";
 import type { BridgeStateTracker } from "./bridge-state-tracker.js";
+import type { RelayConnectionService } from "./relay-connection-service.js";
 
 // Upper bound on non-revoked bridges per user. Registration is idempotent
 // (clients resend their bridgeId), so legitimate users stay far below this;
@@ -40,10 +41,16 @@ export type RegisterBridgeResult = {
 export class BridgeService {
   readonly #bridgeRepo: BridgeRepository;
   readonly #bridgeStateTracker: BridgeStateTracker;
+  readonly #relayConnectionService: RelayConnectionService;
 
-  constructor(deps: { bridgeRepo: BridgeRepository; bridgeStateTracker: BridgeStateTracker }) {
+  constructor(deps: {
+    bridgeRepo: BridgeRepository;
+    bridgeStateTracker: BridgeStateTracker;
+    relayConnectionService: RelayConnectionService;
+  }) {
     this.#bridgeRepo = deps.bridgeRepo;
     this.#bridgeStateTracker = deps.bridgeStateTracker;
+    this.#relayConnectionService = deps.relayConnectionService;
   }
 
   // Idempotent registration: a bridgeId that identifies a non-revoked bridge
@@ -135,6 +142,7 @@ export class BridgeService {
     if (revoked) {
       // Do not leave a notification queued for a bridge that is already inactive.
       this.#bridgeStateTracker.cancelPendingForBridge(userId, bridgeId);
+      this.#relayConnectionService.closeForBridge({ userId, bridgeId });
     }
 
     return revoked;

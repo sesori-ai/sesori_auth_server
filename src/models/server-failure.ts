@@ -24,6 +24,7 @@ export enum ServerFailureErrorType {
 export enum BackgroundTask {
   SonioxCleanup = "background soniox-cleanup",
   IssueReportMirror = "background issue-report-mirror",
+  RelayConnectionClose = "background relay-connection-close",
   TranscriptionUsageWrite = "background transcription-usage-write",
 }
 
