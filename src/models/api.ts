@@ -305,6 +305,12 @@ export const notificationDataSchema = z.object({
   // The agent that sent an agent notification, so tapping it opens that
   // agent's page. Absent when Sesori itself sent it.
   agentId: z.string().nullable().optional(),
+  // The question page or To-do a push is about, so tapping it opens that item,
+  // and the Sesori profile it belongs to. The kind passes through as sent, so
+  // a new kind of item needs no change here.
+  inboxItemId: z.string().nullable().optional(),
+  inboxItemKind: z.string().nullable().optional(),
+  profileId: z.string().nullable().optional(),
 });
 
 const sendNotificationBaseSchema = z.object({
@@ -334,6 +340,15 @@ export const sendNotificationBodySchema = z.discriminatedUnion("category", [
   }),
 ]);
 export type SendNotificationBody = z.infer<typeof sendNotificationBodySchema>;
+
+// The collapseKey the notification was sent with. The bridge makes it unique per
+// announcement: announcing the same item again uses a new key, so this names
+// exactly that announcement, while inboxItemId names the item. APNs allows at
+// most 64 bytes.
+export const dismissNotificationBodySchema = z.strictObject({
+  collapseKey: z.string().min(1).max(64),
+});
+export type DismissNotificationBody = z.infer<typeof dismissNotificationBodySchema>;
 
 // `ok` and `devicesNotified` predate `outcome`; older bridges ignore the body.
 export const sendNotificationReplySchema = z.strictObject({

@@ -6,6 +6,7 @@ import {
   SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES,
   type InboxPriority,
   NotificationCategory,
+  NotificationEventType,
   NotificationSendOutcome,
   inboxThresholdAllows,
 } from "../models/notification.js";
@@ -76,6 +77,9 @@ export interface NotificationData {
   bridgeId?: string | null;
   taskId?: string | null;
   agentId?: string | null;
+  inboxItemId?: string | null;
+  inboxItemKind?: string | null;
+  profileId?: string | null;
 }
 
 interface BaseNotificationPayload {
@@ -235,6 +239,15 @@ export class NotificationService {
       if (payload.data.agentId) {
         flatData["agentId"] = payload.data.agentId;
       }
+      if (payload.data.inboxItemId) {
+        flatData["inboxItemId"] = payload.data.inboxItemId;
+      }
+      if (payload.data.inboxItemKind) {
+        flatData["inboxItemKind"] = payload.data.inboxItemKind;
+      }
+      if (payload.data.profileId) {
+        flatData["profileId"] = payload.data.profileId;
+      }
     }
 
     const trayKey = payload.category === NotificationCategory.ConnectionStatus ? payload.trayKey : payload.collapseKey;
@@ -288,5 +301,46 @@ export class NotificationService {
           ? NotificationSendOutcome.NoDevice
           : NotificationSendOutcome.PushError;
     return { devicesNotified: response.successCount, retryableFailures, outcome };
+  }
+
+  // Asks the user's devices to remove a notification that was dealt with
+  // elsewhere. The push is silent (no title or body) and nothing is stored.
+  // collapseKey names exactly one announcement, so a late dismissal never
+  // removes a newer notification about the same item. It does not recall a
+  // notification still queued for an offline Android device: that one can show
+  // up after the dismissal, until the app clears it when the Inbox next loads.
+  // Only the settings-required categories are ever taken back, so a token
+  // without a deviceId, which never receives those, is left out. Settings don't
+  // filter: a device may have shown the notification before it was muted.
+  async dismissForUser(args: { userId: string; collapseKey: string }): Promise<void> {
+    const { userId, collapseKey } = args;
+    if (!this.#messaging) {
+      return;
+    }
+
+    const tokens = (await this.#deviceTokenRepo.findByUserId(userId)).filter((deviceToken) => deviceToken.deviceId);
+    if (tokens.length === 0) {
+      return;
+    }
+
+    const messages: Message[] = tokens.map((deviceToken) => ({
+      ...messageTarget(deviceToken),
+      data: {
+        category: NotificationCategory.SesoriInbox,
+        eventType: NotificationEventType.NotificationDismissed,
+        collapseKey,
+      },
+      // What APNs requires of a push that only wakes the app.
+      apns: {
+        headers: { "apns-push-type": "background", "apns-priority": "5" },
+        payload: { aps: { contentAvailable: true } },
+      },
+    }));
+
+    const response = await this.#messaging.sendEach(messages);
+    if (response.failureCount > 0) {
+      const codes = response.responses.filter((r) => !r.success).map((r) => r.error?.code);
+      console.warn("FCM error while dismissing a notification", { userId, codes });
+    }
   }
 }
