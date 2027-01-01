@@ -154,18 +154,40 @@ export const SONIOX_REALTIME_WS_URL_BY_REGION = {
   [SonioxRegion.Eu]: "wss://stt-rt.eu.soniox.com/transcribe-websocket",
 } as const satisfies Record<SonioxRegion, string>;
 
+/**
+ * Names speech providers often mishear: our products and the AI tools Sesori runs. Fixed text, the same for every
+ * request, never anything from users. OpenAI rejects a request whose keyword contains `<`, `>` or a line break.
+ */
+export const SPEECH_PRODUCT_NAMES: readonly string[] = [
+  "Sesori",
+  "VESPR",
+  "Claude Code",
+  "Codex",
+  "OpenCode",
+  "Cursor",
+  "GitHub Copilot",
+  "Antigravity",
+  "Hermes Agent",
+  "Oh My Pi",
+  "DeepSeek",
+  "Grok Build",
+  "Muse Code",
+];
+
 export type SonioxContext = {
   readonly general: { key: string; value: string }[];
+  readonly terms: string[];
 };
 
 /**
  * Soniox's docs say to lead with what the audio is about. The topic is fixed
- * text, never project data, and stays general because not every project is
+ * text, like the terms, never project data, and stays general because not every project is
  * software.
  */
 export function createSonioxContext(): SonioxContext {
   return {
     general: [{ key: "topic", value: "Dictating instructions to an AI assistant" }],
+    terms: [...SPEECH_PRODUCT_NAMES],
   };
 }
 
