@@ -1,6 +1,6 @@
 # Sesori Privacy Policy
 
-_Last updated: December 31, 2026_
+_Last updated: January 1, 2027_
 
 This Privacy Policy explains how **Digitalblock Labs LTD** ("**Sesori**," "**Company**," "we," "us," or "our") collects, uses, stores, shares, and otherwise processes personal data when you use Sesori's official apps and services. It applies only to the official Sesori services, including the Sesori mobile app, the Sesori desktop app, the official local bridge software, relay services, account and authentication services, push notification services, `sesori.com`, voice input and server-side transcription features, diagnostics, analytics, mobile advertising attribution, website analytics and advertising technologies, support channels, and related hosted features we provide (collectively, the "**Service**").
 
@@ -10,7 +10,7 @@ This Privacy Policy does **not** apply to source builds, self-hosted deployments
 
 Sesori is designed to help you monitor and interact with compatible AI coding assistants running on your own host system from your phone. The Service may include a local bridge running on your device, relay infrastructure, account and authentication services, push notifications, websites, diagnostics, product and website analytics, mobile advertising attribution, advertising audience tools, voice input, server-side transcription, and other related hosted features.
 
-In ordinary operation, Sesori infrastructure routes encrypted relay traffic between your devices. That ordinary relay routing does **not ordinarily require Sesori to have plaintext access** to relay payloads in transit. Some specific features you use, or that operate as part of the Service, do require Sesori or its sub-processors to receive readable data, including voice input and server-side transcription, short text feature processing such as session title naming and branch naming, push payload snippets, and support or diagnostic review.
+In ordinary operation, Sesori infrastructure routes encrypted relay traffic between your devices. That ordinary relay routing does **not ordinarily require Sesori to have plaintext access** to relay payloads in transit. Some specific features you use, or that operate as part of the Service, do require Sesori or its sub-processors to receive readable data, including voice input that is not processed on your device, short text feature processing such as session title naming and branch naming, push payload snippets, and support or diagnostic review.
 
 ## 2. Controller and contacts
 
@@ -103,7 +103,7 @@ Support is provided by email and through in-app issue reports.
 - voice recordings you submit through voice input features
 - generated transcripts and related processing outputs
 
-On some phones, speech is recognized on the phone itself, and the recording is not sent to Sesori. Otherwise, voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are sent along with each recording, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
+On some phones, speech is recognized on the phone itself, and the recording is not sent to Sesori. Otherwise, voice recordings are transmitted to Sesori servers and a third-party transcription sub-processor for processing. The languages your device is set to are included with each recording sent to Sesori, so that speech is recognized in the right language. We do not store this language information on our servers. We do not retain voice recordings or generated transcripts after processing completes, except to the limited extent reasonably necessary for service operation, abuse prevention, security, incident response, or as required by law.
 
 ### 3.8 Limited readable feature-processing data
 
