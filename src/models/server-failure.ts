@@ -22,8 +22,10 @@ export enum ServerFailureErrorType {
 
 /** Work whose failure no answer shows. Each value is stored in `route`, with status 500. */
 export enum BackgroundTask {
+  AccountDeletion = "background account-deletion",
   SonioxCleanup = "background soniox-cleanup",
   IssueReportMirror = "background issue-report-mirror",
+  PushIdDeletion = "background push-id-deletion",
   RelayConnectionClose = "background relay-connection-close",
   TranscriptionUsageWrite = "background transcription-usage-write",
 }

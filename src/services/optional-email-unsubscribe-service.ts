@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { OptionalEmailPreferenceRepository } from "../repositories/optional-email-preference-repo.js";
+import type { UserRepository } from "../repositories/user-repo.js";
 
 const TOKEN_VERSION = "v1";
 const TOKEN_PURPOSE = "optional_email_unsubscribe";
@@ -74,15 +75,18 @@ export class OptionalEmailUnsubscribeTokenService {
 
 export class OptionalEmailUnsubscribeService {
   readonly #preferenceRepo: OptionalEmailPreferenceRepository;
+  readonly #userRepo: UserRepository;
   readonly #tokenService: OptionalEmailUnsubscribeTokenService;
   readonly #clock: () => Date;
 
   constructor(input: {
     preferenceRepo: OptionalEmailPreferenceRepository;
+    userRepo: UserRepository;
     tokenService: OptionalEmailUnsubscribeTokenService;
     clock?: () => Date;
   }) {
     this.#preferenceRepo = input.preferenceRepo;
+    this.#userRepo = input.userRepo;
     this.#tokenService = input.tokenService;
     this.#clock = input.clock ?? (() => new Date());
   }
@@ -97,7 +101,10 @@ export class OptionalEmailUnsubscribeService {
       return false;
     }
 
-    await this.#preferenceRepo.unsubscribe({ userId, at: this.#clock() });
+    // A deleted account gets no more email, and an old link must not store anything about it.
+    if (await this.#userRepo.findById(userId)) {
+      await this.#preferenceRepo.unsubscribe({ userId, at: this.#clock() });
+    }
     return true;
   }
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ProductAnalyticsDeletionTargetApi } from "../../src/api/product-analytics-deletion-target-api.js";
 import type { BigQueryProductAnalyticsDeletionTargetClient } from "../../src/clients/bigquery-product-analytics-deletion-target-client.js";
-import { InternalServerError } from "../../src/lib/errors.js";
+import { InternalServerError, NotFoundError } from "../../src/lib/errors.js";
 import {
   legacyFirebaseAnalyticsUserIdFor,
   productAnalyticsUserKeyFor,
@@ -11,6 +11,8 @@ import { ProductAnalyticsDeletionTargetStatus } from "../../src/models/product-a
 import { ProductAnalyticsDeletionTargetRepository } from "../../src/repositories/product-analytics-deletion-target-repo.js";
 import { ProductAnalyticsDeletionService } from "../../src/services/product-analytics-deletion-service.js";
 import { ProductAnalyticsPreference } from "../../src/types/product-analytics.js";
+
+const accountDeletionRepo = { findStatisticsKeys: async () => null };
 
 describe("ProductAnalyticsDeletionService", () => {
   const userId = "000000000000000000000001";
@@ -23,6 +25,7 @@ describe("ProductAnalyticsDeletionService", () => {
   it("source-tombstones before restricted handoff and returns no account key", async () => {
     const operations: string[] = [];
     const service = new ProductAnalyticsDeletionService({
+      accountDeletionRepo,
       preferenceService: {
         async suppressExport() {
           operations.push("suppress");
@@ -64,9 +67,33 @@ describe("ProductAnalyticsDeletionService", () => {
     assert.equal(Object.hasOwn(result, "legacyFirebaseUserId"), false);
   });
 
+  it("hands over the saved keys of a deleted account without needing the account", async () => {
+    const handoffs: unknown[] = [];
+    const service = new ProductAnalyticsDeletionService({
+      accountDeletionRepo: {
+        findStatisticsKeys: async (input) =>
+          input.requestId === requestId ? { userKey, legacyFirebaseUserId, requestedAt: suppressedAt } : null,
+      },
+      preferenceService: { suppressExport: () => assert.fail("the account is gone") },
+      eventRepo: { deleteForUserKey: () => assert.fail("the account's deletion did this") },
+      deletionTargetRepo: {
+        async handoff(input) {
+          handoffs.push(input);
+          return { requestId: input.requestId, status: ProductAnalyticsDeletionTargetStatus.Pending };
+        },
+      },
+    });
+
+    await service.handoffDeletedAccount({ requestId });
+
+    assert.deepEqual(handoffs, [{ requestId, userKey, legacyFirebaseUserId, suppressedAt }]);
+    await assert.rejects(service.handoffDeletedAccount({ requestId: "privacy_request_002" }), NotFoundError);
+  });
+
   it("keeps the source tombstone observable and retryable when target handoff fails", async () => {
     let suppressions = 0;
     const service = new ProductAnalyticsDeletionService({
+      accountDeletionRepo,
       preferenceService: {
         async suppressExport() {
           suppressions += 1;
@@ -98,6 +125,7 @@ describe("ProductAnalyticsDeletionService", () => {
   it("keeps the source tombstone observable and hands off nothing when the event delete fails", async () => {
     const operations: string[] = [];
     const service = new ProductAnalyticsDeletionService({
+      accountDeletionRepo,
       preferenceService: {
         async suppressExport() {
           operations.push("suppress");

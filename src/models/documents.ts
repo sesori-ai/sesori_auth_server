@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { AccountStatus } from "../types/account.js";
 import { OAuthProviderName } from "../types/oauth.js";
+import { AccountDeletionStage } from "./account-deletion.js";
 import {
   bridgeHostKeySchema,
   bridgeIdSchema,
@@ -19,6 +20,7 @@ import { deviceIdSchema, storedNotificationSettingsSchema } from "./settings.js"
 import {
   ProductAnalyticsEventName,
   ProductAnalyticsEventPlatform,
+  productAnalyticsDeletionRequestIdSchema,
   productAnalyticsOperationIdSchema,
   productAnalyticsPreferenceRevisionSchema,
   productAnalyticsPreferenceSchema,
@@ -357,3 +359,32 @@ export const optionalEmailDailyQuotaSchema = z.object({
 });
 
 export type OptionalEmailDailyQuota = z.infer<typeof optionalEmailDailyQuotaSchema>;
+
+/**
+ * One requested account deletion. It outlives the account, so it holds the keys to the copies outside the database.
+ * `userId` and every key are removed when all parts are done; the request id, dates and stage stay.
+ */
+export const accountDeletionSchema = z.object({
+  _id: z.instanceof(ObjectId),
+  requestId: productAnalyticsDeletionRequestIdSchema,
+  stage: z.enum(AccountDeletionStage),
+  /** When the server may work on the current stage. */
+  dueAt: z.date(),
+  /** Another worker leaves the record alone until then. */
+  claimedUntil: z.date(),
+  requestedAt: z.date(),
+  githubCopiesDeletedAt: z.date().nullable(),
+  statisticsDeletedAt: z.date().nullable(),
+  closedAt: z.date().nullable(),
+  userId: z.instanceof(ObjectId).optional(),
+  userKey: productAnalyticsUserKeySchema.optional(),
+  legacyFirebaseUserId: productAnalyticsUserKeySchema.optional(),
+  issueReports: z.array(z.object({ reportId: z.string(), githubIssueNumber: z.number().int().nullable() })).optional(),
+  resendEmailIds: z.array(z.string()).optional(),
+  /** Push installation ids Firebase has not confirmed as deleted yet. */
+  pushInstallationIds: z.array(z.string()).optional(),
+  /** Firebase confirmed one of the ids, so "not found" for another one means it is gone. */
+  pushDeletionConfirmed: z.boolean().optional(),
+});
+
+export type AccountDeletion = z.infer<typeof accountDeletionSchema>;

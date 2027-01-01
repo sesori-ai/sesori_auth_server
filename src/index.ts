@@ -3,6 +3,7 @@ import * as admin from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 import { AppleClient } from "./clients/auth/apple-client.js";
 import { GithubClient } from "./clients/auth/github-client.js";
+import { FirebaseInstallationsClient } from "./clients/firebase-installations-client.js";
 import { GithubIssuesClient } from "./clients/github-issues-client.js";
 import { GoogleClient } from "./clients/auth/google-client.js";
 import { OpenAIClient } from "./clients/openai-client.js";
@@ -61,6 +62,9 @@ import { ProductAnalyticsPreferenceService } from "./services/product-analytics-
 import { SettingsService } from "./services/settings-service.js";
 import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
+import { AccountDataRepository } from "./repositories/account-data-repo.js";
+import { AccountDeletionRepository } from "./repositories/account-deletion-repo.js";
+import { AccountDeletionService } from "./services/account-deletion-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
 import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
 import { SignInStepRepository } from "./repositories/sign-in-step-repo.js";
@@ -176,6 +180,17 @@ async function main() {
       serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
   });
   const bridgeService = new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
+  const pushInstallations = new FirebaseInstallationsClient();
+  const accountDeletionService = new AccountDeletionService({
+    deletionRepo: new AccountDeletionRepository(dbAccessor),
+    dataRepo: new AccountDataRepository(dbAccessor),
+    userRepo,
+    relayConnectionService,
+    pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
+    pushInstallations,
+    onPushIdFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.PushIdDeletion, ...args }),
+    onPassFailed: (args) => serverFailureService.recordBackground({ task: BackgroundTask.AccountDeletion, ...args }),
+  });
   const activationService = new ActivationService({
     activationStateRepo,
     bridgeRepo,
@@ -358,6 +373,7 @@ async function main() {
     deviceKeyService,
     issueReportService,
     serverFailureService,
+    accountDeletionService,
     signInStepService,
     notificationService,
     activationService,
@@ -379,6 +395,8 @@ async function main() {
   console.log(`Server listening at ${address}`);
   activationReminderService.start();
   issueReportService.start();
+  accountDeletionService.start();
+  void pushInstallations.logDeletePermission({ projectId: config.FCM_SA_JSON.project_id });
 
   const shutdown = createShutdownHandler({
     app,
@@ -389,7 +407,18 @@ async function main() {
       { drainReleasedReads: () => serverFailureService.drain() },
       { drainReleasedReads: () => signInStepService.drain() },
     ],
-    producers: [bridgeStateTracker, activationReminderService, issueReportService, relayConnectionService],
+    producers: [
+      bridgeStateTracker,
+      activationReminderService,
+      issueReportService,
+      // One after the other: a deletion in flight can still start a relay call.
+      {
+        dispose: async () => {
+          await accountDeletionService.dispose();
+          await relayConnectionService.dispose();
+        },
+      },
+    ],
     realtimeService: realtime?.realtimeService ?? null,
     exit: (code) => process.exit(code),
   });

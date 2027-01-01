@@ -21,4 +21,5 @@ export enum AuthDbCollection {
   ProductAnalyticsEvents = "productAnalyticsEvents",
   ServerFailures = "serverFailures",
   SignInSteps = "signInSteps",
+  AccountDeletions = "accountDeletions",
 }

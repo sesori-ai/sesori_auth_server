@@ -26,6 +26,7 @@
     "backfill-activation": "tsx src/scripts/backfill-activation.ts",
     "backfill-product-analytics-preference": "tsx src/scripts/backfill-product-analytics-preference.ts",
     "export-product-analytics": "tsx src/scripts/export-product-analytics.ts",
+    "account-deletions": "tsx src/scripts/account-deletions.ts",
     "suppress-product-analytics-export": "tsx src/scripts/suppress-product-analytics-export.ts",
     "purge-soniox-transcription": "tsx src/scripts/purge-soniox-transcription.ts",
     "optional-email:dry-run": "tsx src/scripts/dry-run-setup-reminders.ts",

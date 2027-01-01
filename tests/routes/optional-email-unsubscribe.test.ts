@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import Fastify, { type FastifyInstance } from "fastify";
 import { after, before, describe, it } from "node:test";
 import { OptionalEmailPreferenceRepository } from "../../src/repositories/optional-email-preference-repo.js";
+import { UserRepository } from "../../src/repositories/user-repo.js";
 import { optionalEmailUnsubscribeRoutes } from "../../src/routes/optional-email-unsubscribe.js";
 import {
   OptionalEmailUnsubscribeService,
@@ -75,6 +76,7 @@ describe("optional email unsubscribe routes", () => {
     tokens = new OptionalEmailUnsubscribeTokenService({ signingSecret: SECRET });
     const service = new OptionalEmailUnsubscribeService({
       preferenceRepo,
+      userRepo: new UserRepository(ctx.dbAccessor),
       tokenService: tokens,
       clock: () => NOW,
     });
@@ -86,6 +88,20 @@ describe("optional email unsubscribe routes", () => {
   after(async () => {
     await app.close();
     await ctx.cleanup();
+  });
+
+  it("stores nothing for an account that no longer exists", async () => {
+    const userId = "0123456789abcdef01234567";
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/email/optional/unsubscribe?token=${encodeURIComponent(tokens.create({ userId }))}`,
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: "List-Unsubscribe=One-Click",
+    });
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(await preferenceRepo.findByUserId({ userId }), null);
   });
 
   it("shows a confirmation form on GET without changing preference state", async () => {

@@ -35,6 +35,7 @@ import type { DeviceKeyService } from "./services/device-key-service.js";
 import { ServerFailureErrorType } from "./models/server-failure.js";
 import { type ServerFailureService, toServerFailureErrorType } from "./services/server-failure-service.js";
 import type { SignInStepService } from "./services/sign-in-step-service.js";
+import type { AccountDeletionService } from "./services/account-deletion-service.js";
 import type { IssueReportService } from "./services/issue-report-service.js";
 import type { OptionalEmailRouteServices } from "./optional-email-composition.js";
 import { installRoutes } from "./routes/install.js";
@@ -89,6 +90,7 @@ export type AppServices = {
   deviceKeyService: DeviceKeyService;
   issueReportService: IssueReportService;
   serverFailureService: ServerFailureService;
+  accountDeletionService: AccountDeletionService;
   signInStepService: SignInStepService;
   notificationService: NotificationService;
   activationService: ActivationService;
@@ -386,6 +388,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     requireAuth,
   });
   await app.register(serverFailureRoutes, {
+    accountDeletionService: services.accountDeletionService,
     serverFailureService: services.serverFailureService,
     signInStepService: services.signInStepService,
     readerUserIds: services.config.SERVER_FAILURES_READER_USER_IDS,
