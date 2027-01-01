@@ -272,12 +272,7 @@ Private feedback from the mobile app, one document per submission in the `feedba
 
 The message may contain pasted code or secrets, so it is never logged. The account always comes from the verified access token. The route allows **10 submissions per hour per account** (429 beyond that), keyed exactly like the settings writes above, with the same in-process caveats.
 
-Account deletion is a manual operator process, and an account-deletion request must also delete the user's feedback, enrolled device keys and issue reports. For an account deletion, delete the issue reports first, following the ordered procedure under [Issue reports](#issue-reports), then:
-
-```js
-db.feedback.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-db.deviceKeys.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-```
+[Account deletion](#account-deletion) removes the account's feedback.
 
 ### Issue reports
 
@@ -318,27 +313,8 @@ share one lease (`mirrorClaimedUntil`), so two instances never open the same iss
 storing its number fails, a later sweep opens a second one; that is accepted. The description, excerpt and
 `contactEmail` are never logged.
 
-An account-deletion request must also delete the user's reports, in this order. The MongoDB documents are the only
-link from the account to its GitHub issues, so delete them last:
-
-1. Collect the user's report ids and issue numbers:
-
-   ```js
-   db.issueReports.find(
-     { userId: ObjectId("<verified Mongo account id>") },
-     { _id: 1, githubIssueNumber: 1 },
-   )
-   ```
-
-2. Delete each matching issue in the private repo (`gh issue delete <number> --repo <ISSUE_REPORTS_GITHUB_REPO>`), or
-   verify it is already gone. Then search the repo for every report id
-   (`gh search issues "<report id>" --repo <ISSUE_REPORTS_GITHUB_REPO>`) and delete any hits too: a mirror whose number
-   was never stored, or a second issue a later sweep opened.
-3. Then delete the MongoDB documents:
-
-   ```js
-   db.issueReports.deleteMany({ userId: ObjectId("<verified Mongo account id>") })
-   ```
+The MongoDB documents are the only link from an account to its GitHub issues, so
+[account deletion](#account-deletion) saves the report ids and issue numbers before it deletes the documents.
 
 ### Server failures
 
@@ -1037,7 +1013,8 @@ verified request as bounded JSON on protected stdin—never argv or shell histor
 {"userId":"<verified Mongo account id>","requestId":"<external privacy request id>"}
 ```
 
-This command covers analytics only. A full account-deletion request must also delete the user's `feedback` documents; see [Feedback](#feedback).
+This command covers analytics only and needs the `users` document to exist. A full
+[account deletion](#account-deletion) saves the same keys itself and hands them over afterwards.
 
 The command first atomically disables and permanently tombstones the source
 account, then derives the new HMAC pseudonym plus the deletion-only legacy
@@ -1053,6 +1030,153 @@ only request ID and status. If the event delete or target
 handoff fails, the source tombstone remains and rerunning the same request is
 idempotent. Do not run it before the restricted target dataset/table and that
 BigQuery identity exist.
+
+## Account deletion
+
+Account deletion is a manual operator process for a verified request. One run saves the keys that lead to the account's
+data in other systems, then deletes the sign-ins, the remaining documents and the `users` document, in that order. A
+second run at least 40 minutes after the first one ended removes what was written in between: an access token is valid
+for 15 minutes, and a voice session started with it saves its usage up to 15 minutes later. The analytics and GitHub
+parts follow with the saved keys.
+
+The account's data in the `oauth` database, in deletion order:
+
+| Collection | Holds | Found by |
+| --- | --- | --- |
+| `productAnalyticsEvents` | Desktop product events | `userKey`, the derived statistics key |
+| `oauthAccounts`, `passwordAccounts` | Sign-in methods, with provider identity or email address | `userId` |
+| `deviceTokens` | Push registrations | `userId` |
+| `deviceKeys` | Enrolled device keys | `userId` |
+| `bridges` | Computers, including removed ones | `userId` |
+| `settingsConfiguration` | Notification settings per device | `userId` |
+| `activationStates` | Activation progress | `userId` |
+| `dailyUsage` | Usage per day | `userId` |
+| `optionalEmailPreferences`, `optionalEmailSends` | Optional email choice and send history | `userId` |
+| `feedback` | App feedback | `userId` |
+| `issueReports` | Issue reports, mirrored to GitHub | `userId` |
+| `users` | The account itself | `_id` |
+
+Ids are stored as `ObjectId`; a filter with a string matches nothing. `optionalEmailDailyQuota`,
+`optionalEmailWebhookEvents`, `serverFailures` and `signInSteps` hold nothing that belongs to an account. A new collection
+that stores account data belongs in this table and in the commands below.
+
+### Before the first run
+
+- Verify that the request comes from the account's owner, and find the account by the provider's own user id
+  (`oauthAccounts.providerUserId`) or the sign-in address. A provider username can change hands. Stop if more than one
+  account matches.
+- Ask the owner to quit Sesori on every phone and computer, including the bridge.
+- Note the email address outside the database if another system below has to be searched by it. It is gone afterwards.
+- Pick a time when the daily analytics export isn't running.
+- Create a folder for the keys file that only the operator can read, outside any repository and any backup.
+
+Open `mongosh --nodb` in the production environment, which provides `MONGODB_URI` and
+`PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY`, with `ACCOUNT_ID` set to the account's MongoDB id and `KEYS_FILE` to a file in
+that folder. Then paste:
+
+```js
+const { createHash, createHmac } = require("crypto")
+const fs = require("fs")
+const oauth = connect(process.env.MONGODB_URI).getSiblingDB("oauth")
+const id = process.env.ACCOUNT_ID.toLowerCase()
+const userId = ObjectId(id)
+const secret = Buffer.from(process.env.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY, "base64")
+const keyFor = (accountId) => createHmac("sha256", secret).update(accountId, "utf8").digest("hex")
+const targets = [
+  ["productAnalyticsEvents", { userKey: keyFor(id) }],
+  ...[
+    "oauthAccounts", "passwordAccounts", "deviceTokens", "deviceKeys", "bridges", "settingsConfiguration",
+    "activationStates", "dailyUsage", "optionalEmailPreferences", "optionalEmailSends", "feedback", "issueReports",
+  ].map((name) => [name, { userId }]),
+  ["users", { _id: userId }],
+]
+
+function count() {
+  for (const [name, filter] of targets) print(name, oauth.getCollection(name).countDocuments(filter))
+}
+
+function checkSecret() {
+  const stored = new Set(oauth.productAnalyticsEvents.distinct("userKey"))
+  if (stored.size === 0) return "not checked: there are no events to compare with"
+  const ids = [id]
+  for (const user of oauth.users.find({}, { _id: 1 }).toArray()) ids.push(user._id.toString())
+  if (!ids.some((accountId) => stored.has(keyFor(accountId)))) throw new Error("The statistics secret fits no account")
+  return "the statistics secret fits"
+}
+
+function saveKeys() {
+  const reports = oauth.issueReports.find({ userId }, { githubIssueNumber: 1 }).toArray()
+  const emails = oauth.optionalEmailSends.find({ userId }, { _id: 0, providerEmailId: 1 }).toArray()
+  const devices = oauth.deviceTokens.find({ userId }, { token: 1 }).toArray()
+  const entry = {
+    userKey: keyFor(id),
+    legacyFirebaseUserId: createHash("sha256").update(id, "utf8").digest("hex"),
+    issueReports: reports.map((report) => ({ id: report._id.toString(), issue: report.githubIssueNumber })),
+    resendEmails: emails.map((email) => email.providerEmailId),
+    // A push id, or a registration token that starts with one: "<push id>:<rest>".
+    pushIds: devices.flatMap((device) => /^([\w-]{22})(?::|$)/.exec(device.token)?.[1] ?? []),
+  }
+  fs.appendFileSync(process.env.KEYS_FILE, JSON.stringify(entry) + "\n", { mode: 0o600 })
+  return { issueReports: reports.map((report) => report._id), deviceTokens: devices.map((device) => device._id) }
+}
+
+function deleteAccount() {
+  print(checkSecret())
+  const saved = saveKeys()
+  for (const [name, filter] of targets) {
+    // What arrives meanwhile isn't in the keys file yet, so it stays for the next run.
+    const only = saved[name] ? { ...filter, _id: { $in: saved[name] } } : filter
+    print(name, oauth.getCollection(name).deleteMany(only).deletedCount)
+  }
+}
+```
+
+### The two runs
+
+1. **Look first.** `checkSecret()` must answer that the secret fits. A wrong secret of the right format finds no events,
+   which looks like an account without any, so stop if it throws, and clear up why if it couldn't check. Then `count()`
+   must show 1 for `users` and at least 1 for `oauthAccounts` or `passwordAccounts`. Stop if `oauth.getCollectionNames()`
+   lists a collection this section doesn't name.
+2. **First run.** `deleteAccount()` saves the keys, then deletes everything in the order of the table, the `users` document
+   last. From then on no refresh token of the account is accepted. `count()` must show only zeros. If the run stopped or
+   something is left, run it again: the keys file only grows.
+3. **Second run.** At least 40 minutes later, run `deleteAccount()` and `count()` again. Only zeros may remain. If
+   `checkSecret()` can't compare any more, the result from the first run counts, as long as `userKey` is the same on every
+   line of the keys file.
+
+### Afterwards, with the saved keys
+
+1. **GitHub issue copies.** Delete every saved issue number
+   (`gh issue delete <number> --repo <ISSUE_REPORTS_GITHUB_REPO>`), or verify it is already gone. Then search for every
+   saved report id, also those without a number (`gh search issues "<report id>" --repo <ISSUE_REPORTS_GITHUB_REPO>`), and
+   delete any hits: a mirror whose number was never stored, or a second issue a later sweep opened.
+2. **Hand over the statistics keys.** Add one row to the restricted `product_analytics_deletion_targets` table, with a new
+   request id that says nothing about the person, `userKey` and `legacyFirebaseUserId` from the keys file, the current time
+   and the status `pending`. The [suppression command](#permanent-product-analytics-suppression) writes the same row, but
+   only while the account exists.
+3. **Warehouse and Google Analytics.** Wait for a daily auth export that is newer than that row. Then run the analytics
+   platform's privacy deletion for the request id, first as a dry run and then for real. If it reports `retryable` with
+   `auth_export_not_ready`, run it again after the next export. The recurring sweep doesn't start a new request by itself.
+   This part is done when a repeated run reports `already_completed`.
+4. **Push ids at Google.** The next day, delete every saved push id with `deleteInstallation(<push id>)` from
+   `firebase-admin/installations`. The caller needs the permission `firebaseinstallations.instances.delete`. The errors
+   `404` and `409` mean that an id is already gone. If the first run deletes none although there are saved ids, stop and
+   keep the keys file: Google may answer `404` to a caller without the permission. Then run it again: this second run
+   must delete 0.
+5. **Delete the keys file** once all parts that need it are done.
+
+Other systems:
+
+| System | What to do |
+| --- | --- |
+| Resend | Look up the saved email ids and remove what Resend allows to be removed |
+| Singular and ad platform customer lists | Remove the account's identifiers and address, or request their removal |
+| Firebase | Push ids: see step 4 above. Crash reports expire |
+| Support mailbox | Delete the conversations once the request is closed |
+| Server and relay logs | They can contain account ids, and expire |
+| Database backups | They expire. After restoring one, repeat the deletions made since it was taken |
+
+Don't promise the owner a date: the analytics part depends on the next export. Confirm the deletion when it is done.
 
 ## npm scripts
 
