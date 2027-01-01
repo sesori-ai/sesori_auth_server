@@ -180,6 +180,7 @@ describe("ActivationReminderService", () => {
     );
     assert.ok(logCalls.some((args) => args[0] === "[ActivationReminderService] Reminder sent"));
     assert.ok(logCalls.some((args) => args[0] === "[ActivationReminderService] Sweep completed"));
+    assert.doesNotMatch(JSON.stringify(logCalls), /userId|bridge-1-user|bridge-2-user|session-user/);
   });
 
   it("evaluates the bridge follow-up before the first reminder", async () => {
@@ -284,6 +285,7 @@ describe("ActivationReminderService", () => {
     assert.ok(
       warnCalls.some((args) => args[0] === "[ActivationReminderService] Reminder failed and remains retryable"),
     );
+    assert.doesNotMatch(JSON.stringify(warnCalls), /userId|retry-user/);
   });
 
   it("does not mark a stage that completes while the notification is sending", async () => {

@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { ObjectId } from "mongodb";
@@ -294,7 +295,7 @@ describe("ActivationBackfillService", () => {
 
       return null;
     });
-    t.mock.method(console, "warn", () => {});
+    const warn = t.mock.method(console, "warn", () => {});
     const isolatedService = new ActivationBackfillService({
       userRepo: new UserRepository(ctx.dbAccessor),
       activationStateRepo,
@@ -311,6 +312,7 @@ describe("ActivationBackfillService", () => {
     });
 
     assert.equal(report.usersFailed, 1);
+    assert.doesNotMatch(inspect(warn.mock.calls[0]?.arguments), /token lookup failed/);
     assert.equal(report.usersApplied, 1);
     assert.equal(await activationStateRepo.findByUserId(failedUser.userId), null);
     assert.ok((await activationStateRepo.findByUserId(successfulUser.userId))?.backfilledAt);

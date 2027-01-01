@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { safeErrorDetails } from "../lib/errors.js";
 import type { Messaging, Message } from "firebase-admin/messaging";
 import { DeviceTokenKind, NotificationPermission } from "../models/device.js";
 import {
@@ -154,7 +155,10 @@ export class NotificationService {
     try {
       settingsByDevice = await this.#settingsResolver.resolveNotificationsByDevice(userId);
     } catch (error) {
-      console.warn("Failed to read notification settings", { userId, category: payload.category, error });
+      console.warn("Failed to read notification settings", {
+        category: payload.category,
+        ...safeErrorDetails({ error }),
+      });
       return SETTINGS_REQUIRED_NOTIFICATION_CATEGORIES.has(payload.category) ? null : tokens;
     }
 
@@ -286,7 +290,7 @@ export class NotificationService {
 
       retryableFailures += 1;
       const tokenFingerprint = createHash("sha256").update(deliverableTokens[i].token).digest("hex").slice(0, 12);
-      console.warn("Non-token FCM error while sending push notification", { userId, tokenFingerprint, code });
+      console.warn("Non-token FCM error while sending push notification", { tokenFingerprint, code });
     });
 
     if (staleTokens.length > 0) {
@@ -340,7 +344,7 @@ export class NotificationService {
     const response = await this.#messaging.sendEach(messages);
     if (response.failureCount > 0) {
       const codes = response.responses.filter((r) => !r.success).map((r) => r.error?.code);
-      console.warn("FCM error while dismissing a notification", { userId, codes });
+      console.warn("FCM error while dismissing a notification", { codes });
     }
   }
 }

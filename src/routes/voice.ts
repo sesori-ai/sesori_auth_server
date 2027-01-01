@@ -87,7 +87,11 @@ async function readTranscribeRequest(request: FastifyRequest): Promise<{
 
         if (!ALLOWED_AUDIO_MIMES.has(part.mimetype)) {
           part.file.resume();
-          throw new BadRequestError({ debugMessage: `Unsupported audio MIME type: ${part.mimetype}` });
+          // The type is the caller's own text, so only one of a usual shape is logged.
+          const isUsualType = /^(audio|video|application)\/[a-z0-9.+-]{1,40}$/.test(part.mimetype);
+          throw new BadRequestError({
+            debugMessage: `Unsupported audio MIME type: ${isUsualType ? part.mimetype : "other"}`,
+          });
         }
 
         audio = { buffer: await part.toBuffer(), filename: part.filename, mimetype: part.mimetype };

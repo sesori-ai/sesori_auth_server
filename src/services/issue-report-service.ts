@@ -1,4 +1,5 @@
 import type { GithubIssueCreator } from "../clients/github-issues-client.js";
+import { safeErrorDetails } from "../lib/errors.js";
 import type { IssueReportVersions, MirroredIssueReport, SubmitIssueReportBody } from "../models/issue-report.js";
 import type { IssueReportRepository, MirrorableIssueReport } from "../repositories/issue-report-repo.js";
 
@@ -88,7 +89,7 @@ export class IssueReportService {
           }
         },
         (error: unknown) => {
-          console.error("[IssueReports] Sweep failed:", error instanceof Error ? error.message : "unknown");
+          console.error("[IssueReports] Sweep failed", safeErrorDetails({ error }));
           this.#onMirrorFailed({ error });
         },
       )
@@ -141,10 +142,7 @@ export class IssueReportService {
       await this.#repo.markMirrored({ id, githubIssueNumber: issueNumber });
       return true;
     } catch (error) {
-      console.error(
-        `[IssueReports] Mirror failed for report ${id}:`,
-        error instanceof Error ? error.message : "unknown",
-      );
+      console.error(`[IssueReports] Mirror failed for report ${id}`, safeErrorDetails({ error }));
       this.#onMirrorFailed({ error });
       await this.#repo.releaseLease({ id });
       return false;

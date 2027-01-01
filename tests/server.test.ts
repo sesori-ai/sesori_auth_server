@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it, mock } from "node:test";
 import type { FastifyInstance } from "fastify";
 import jwt from "jsonwebtoken";
@@ -76,6 +77,41 @@ describe("error handler logging of refused requests", () => {
       );
       assert.equal(String(line).includes("secret-query"), false);
       assert.equal(String(line).includes("\n"), false);
+    } finally {
+      infoLog.mock.restore();
+    }
+  });
+
+  it("prints no text of the caller for a parse error, an unknown field or an audio type", async () => {
+    const encode = (text: string) => Buffer.from(text).toString("base64url");
+    const refreshToken = `${encode('{"alg":"RS256","typ":"JWT"}')}.${encode("marker")}.${encode("signature")}`;
+    const infoLog = mock.method(console, "info", () => {});
+
+    try {
+      await ctx.app.inject({ method: "POST", url: "/auth/refresh", payload: { refreshToken } });
+      const user = await ctx.createUser();
+      const authorization = `Bearer ${user.accessToken}`;
+      await ctx.app.inject({
+        method: "PATCH",
+        url: `/auth/settings/${randomUUID()}`,
+        headers: { authorization },
+        payload: { marker: 1 },
+      });
+      await ctx.app.inject({
+        method: "POST",
+        url: "/voice/transcribe",
+        headers: { authorization, "content-type": "multipart/form-data; boundary=b" },
+        payload:
+          '--b\r\nContent-Disposition: form-data; name="audio"; filename="a"\r\nContent-Type: marker words\r\n\r\nx\r\n--b--\r\n',
+      });
+
+      const lines = infoLog.mock.calls.map((call) => String(call.arguments[0]));
+      assert.equal(lines[0], "Rejected POST /auth/refresh with 401: Refresh token verification failed (SyntaxError)");
+      assert.ok(
+        lines.some((line) => line.includes('"code":"unrecognized_keys"')),
+        lines.join("\n"),
+      );
+      assert.equal(lines.join("\n").includes("marker"), false);
     } finally {
       infoLog.mock.restore();
     }

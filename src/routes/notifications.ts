@@ -1,5 +1,5 @@
 import { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { BadRequestError, NotFoundError, UnauthenticatedError } from "../lib/errors.js";
+import { BadRequestError, NotFoundError, UnauthenticatedError, safeErrorDetails } from "../lib/errors.js";
 import {
   registerTokenBodySchema,
   sendNotificationBodySchema,
@@ -99,7 +99,7 @@ export const notificationRoutes: FastifyPluginAsync<NotificationRouteOptions> = 
       try {
         await activationService.recordAppSetup(userId);
       } catch (error) {
-        console.warn("[ActivationService] Failed to record app setup", { userId, error });
+        console.warn("[ActivationService] Failed to record app setup", { ...safeErrorDetails({ error }) });
       }
       return { ok: true };
     },

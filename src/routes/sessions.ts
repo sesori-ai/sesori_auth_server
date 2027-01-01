@@ -1,5 +1,5 @@
 import { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { BadRequestError, UnauthenticatedError } from "../lib/errors.js";
+import { BadRequestError, UnauthenticatedError, safeErrorDetails } from "../lib/errors.js";
 import type { ClientIpRequest } from "../lib/client-ip.js";
 import { buildAccountRateLimitKey } from "../middleware/account-rate-limit-key.js";
 import { generateMetadataBodySchema, recordFirstSessionBodySchema } from "../models/api.js";
@@ -49,7 +49,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRouteOptions> = async (fas
           await activationService.recordBridgeFirstSession({ userId, bridgeId });
         }
       } catch (error) {
-        console.warn("[ActivationService] Failed to record first session", { userId, error });
+        console.warn("[ActivationService] Failed to record first session", { ...safeErrorDetails({ error }) });
       }
 
       return sessionMetadataService.generateMetadata({

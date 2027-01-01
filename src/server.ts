@@ -2,10 +2,11 @@ import Fastify, { FastifyInstance, LogController } from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
+import jwt from "jsonwebtoken";
 import type { OAuthClient } from "./clients/auth/oauth-client.js";
 import type { Config } from "./config.js";
 import { createClientIpResolver, isLoopbackSocket } from "./lib/client-ip.js";
-import { ApiError, safeErrorType } from "./lib/errors.js";
+import { ApiError, safeErrorDetails, safeErrorType } from "./lib/errors.js";
 import type { StateStore } from "./lib/state-store.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { createRealtimeUpgradeRateLimit } from "./middleware/realtime-upgrade-rate-limit.js";
@@ -174,7 +175,13 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
             `${error.debugMessage ?? error.message}${describeRejectionCause({ cause: error.nestedError })}`,
         );
       } else if (hasDetail) {
-        console.error(`[${error.name}] ${error.debugMessage ?? error.message}`, error.nestedError ?? "");
+        // Anything but an Error here is a summary our own code wrote for this line, such as validation issues.
+        console.error(
+          `[${error.name}] ${error.debugMessage ?? error.message}`,
+          error.nestedError instanceof Error
+            ? safeErrorDetails({ error: error.nestedError })
+            : (error.nestedError ?? ""),
+        );
       }
 
       // Sole owner of Retry-After: emitted only from typed error metadata, so
@@ -195,7 +202,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
       return reply.status(fastifyErr.statusCode).send({ error: fastifyErr.message ?? "bad_request" });
     }
 
-    console.error("[UnhandledError]", error);
+    console.error("[UnhandledError]", safeErrorDetails({ error }));
     return reply.status(500).send({ error: "internal_server_error" });
   });
 
@@ -405,14 +412,26 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   return app;
 }
 
-/** One-line suffix for a refusal's cause: an Error's own message, or other detail such as zod issues as JSON. */
+/**
+ * One-line suffix for a refusal's cause. Of an Error only jsonwebtoken's own fixed texts are kept, otherwise its type
+ * and code; of zod issues only code and path; any other detail is a summary our own code wrote.
+ */
 function describeRejectionCause({ cause }: { cause: unknown }): string {
   if (cause === undefined || cause === null) {
     return "";
   }
 
-  if (cause instanceof Error) {
+  if (cause instanceof jwt.JsonWebTokenError) {
     return ` (${cause.message})`;
+  }
+
+  if (cause instanceof Error) {
+    const { errorType, code } = safeErrorDetails({ error: cause });
+    return ` (${code === undefined ? errorType : `${errorType} ${code}`})`;
+  }
+
+  if (Array.isArray(cause)) {
+    return ` (${JSON.stringify(cause, ["code", "path"])})`;
   }
 
   return ` (${JSON.stringify(cause)})`;

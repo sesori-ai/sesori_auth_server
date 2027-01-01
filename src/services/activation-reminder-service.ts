@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "../lib/errors.js";
 import {
   ActivationReminderKind,
   type ActivationStateRepository,
@@ -194,7 +195,7 @@ export class ActivationReminderService {
         result.reminders[kind] = await this.#processKind(kind, now);
       } catch (error) {
         result.reminders[kind].failed += 1;
-        console.warn("[ActivationReminderService] Reminder query failed", { kind, error });
+        console.warn("[ActivationReminderService] Reminder query failed", { kind, ...safeErrorDetails({ error }) });
       }
     }
     console.log("[ActivationReminderService] Sweep completed", { at: now, reminders: result.reminders });
@@ -226,7 +227,7 @@ export class ActivationReminderService {
     try {
       if (!(await this.#activationStateRepo.isReminderStillDue(reminder.userId, kind, cutoff))) {
         counters.skipped += 1;
-        console.log("[ActivationReminderService] Reminder skipped before send", { kind, userId: reminder.userId });
+        console.log("[ActivationReminderService] Reminder skipped before send", { kind });
         return;
       }
 
@@ -252,7 +253,6 @@ export class ActivationReminderService {
         counters.failed += 1;
         console.warn("[ActivationReminderService] Reminder delivery unresolved", {
           kind,
-          userId: reminder.userId,
           retryableFailures,
         });
         return;
@@ -264,7 +264,6 @@ export class ActivationReminderService {
         counters.skipped += 1;
         console.log("[ActivationReminderService] Reminder no longer eligible after send", {
           kind,
-          userId: reminder.userId,
         });
         return;
       }
@@ -276,7 +275,6 @@ export class ActivationReminderService {
 
       console.log("[ActivationReminderService] Reminder sent", {
         kind,
-        userId: reminder.userId,
         baselineAt: reminder.baselineAt,
         sentAt,
         devicesNotified,
@@ -286,8 +284,7 @@ export class ActivationReminderService {
       counters.failed += 1;
       console.warn("[ActivationReminderService] Reminder failed and remains retryable", {
         kind,
-        userId: reminder.userId,
-        error,
+        ...safeErrorDetails({ error }),
       });
     }
   }
