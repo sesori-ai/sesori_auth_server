@@ -140,13 +140,24 @@ export class UserRepository {
     return user;
   }
 
-  async findProductAnalyticsPreference(input: { userId: string }): Promise<ProductAnalyticsPreferenceRecord | null> {
+  /**
+   * `readAt` is the database's time, as is `updatedAt`, so the two can be compared. The age counts from the start of
+   * the MongoDB update, so it can include time before the change was visible to readers.
+   */
+  async findProductAnalyticsPreference(input: {
+    userId: string;
+  }): Promise<(ProductAnalyticsPreferenceRecord & { readAt: Date }) | null> {
     if (!ObjectId.isValid(input.userId)) {
       return null;
     }
 
-    const user = await this.#collection.findOne({ _id: new ObjectId(input.userId) });
-    return user ? productAnalyticsPreferenceRecordFrom({ user }) : null;
+    const [user] = await this.#collection
+      .aggregate<User & { readAt: Date }>([
+        { $match: { _id: new ObjectId(input.userId) } },
+        { $addFields: { readAt: "$$NOW" } },
+      ])
+      .toArray();
+    return user ? { ...productAnalyticsPreferenceRecordFrom({ user }), readAt: user.readAt } : null;
   }
 
   /**
@@ -182,13 +193,7 @@ export class UserRepository {
     const revisionResult = productAnalyticsExpectedRevisionSchema.safeParse(input.expectedRevision);
     const preferenceResult = productAnalyticsPreferenceSchema.safeParse(input.preference);
     const operationIdResult = productAnalyticsOperationIdSchema.safeParse(input.operationId);
-    const updatedAt = new Date();
-    if (
-      !revisionResult.success ||
-      !preferenceResult.success ||
-      !operationIdResult.success ||
-      Number.isNaN(updatedAt.getTime())
-    ) {
+    if (!revisionResult.success || !preferenceResult.success || !operationIdResult.success) {
       throw new InternalServerError({ debugMessage: "Invalid product analytics preference update" });
     }
 
@@ -223,7 +228,7 @@ export class UserRepository {
               $cond: [isMatchingDuplicateOperation, currentPreference, input.preference],
             },
             productAnalyticsPreferenceUpdatedAt: {
-              $cond: [isMatchingDuplicateOperation, "$productAnalyticsPreferenceUpdatedAt", updatedAt],
+              $cond: [isMatchingDuplicateOperation, "$productAnalyticsPreferenceUpdatedAt", "$$NOW"],
             },
             productAnalyticsPreferenceRevision: {
               $cond: [isMatchingDuplicateOperation, currentRevision, { $add: [currentRevision, 1] }],
@@ -231,7 +236,7 @@ export class UserRepository {
             productAnalyticsPreferenceLastOperationId: {
               $cond: [isMatchingDuplicateOperation, currentOperationId, input.operationId],
             },
-            updatedAt: { $cond: [isMatchingDuplicateOperation, "$updatedAt", updatedAt] },
+            updatedAt: { $cond: [isMatchingDuplicateOperation, "$updatedAt", "$$NOW"] },
           },
         },
       ],

@@ -131,10 +131,17 @@ login/refresh responses. New accounts start at `enabled`, revision `1`.
 
 | Method | Path                            | Auth   | Description |
 | ------ | ------------------------------- | ------ | ----------- |
-| `GET`  | `/product-analytics/preference` | Bearer | Returns `{ "preference": "enabled" | "disabled", "revision": number, "userKey": string }`; `userKey` is the server-derived pseudonymous identity for enabled client events. |
+| `GET`  | `/product-analytics/preference` | Bearer | Returns `{ "preference": "enabled" | "disabled", "revision": number, "userKey": string, "preferenceAge": object }`; `userKey` is the server-derived pseudonymous identity for enabled client events. |
 | `PUT`  | `/product-analytics/preference` | Bearer | Compare-and-set update with `{ "preference": "enabled" | "disabled", "expectedRevision": number, "operationId": uuid }`. |
 
-A successful PUT returns the same shape as GET with the incremented revision.
+`preferenceAge` says for how long the current preference has been in place, as a duration so that the caller's clock
+doesn't matter:
+
+- `{ "kind": "unlimited" }`: the account never changed it (revision `1`), so it has no limit in the past.
+- `{ "kind": "since_change", "milliseconds": number }`: the time since the last change. Every committed PUT starts it
+  again, even one that repeats the current preference.
+
+A successful PUT returns the same shape as GET, without `preferenceAge`, with the incremented revision.
 Repeating the same operation ID with the same preference and original expected
 revision returns the committed result without another increment. A stale
 revision, mismatched operation-ID reuse, or attempted re-enable after permanent

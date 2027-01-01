@@ -13,6 +13,7 @@ import type {
 } from "../types/product-analytics.js";
 
 export type ProductAnalyticsPreferenceRecordWithUserKey = ProductAnalyticsPreferenceRecord & {
+  readAt: Date;
   userKey: string;
 };
 

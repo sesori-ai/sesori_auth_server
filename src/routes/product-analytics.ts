@@ -3,9 +3,11 @@ import type { ClientIpRequest } from "../lib/client-ip.js";
 import { BadRequestError, InternalServerError, UnauthenticatedError } from "../lib/errors.js";
 import { buildAccountRateLimitKey } from "../middleware/account-rate-limit-key.js";
 import {
+  currentProductAnalyticsPreferenceReplySchema,
   productAnalyticsPreferenceConflictReplySchema,
   productAnalyticsPreferenceReplySchema,
   updateProductAnalyticsPreferenceBodySchema,
+  type CurrentProductAnalyticsPreferenceReply,
   type ProductAnalyticsPreferenceConflictReply,
   type ProductAnalyticsPreferenceReply,
 } from "../models/api.js";
@@ -14,6 +16,7 @@ import type { ProductAnalyticsPreferenceService } from "../services/product-anal
 import type { TokenService } from "../services/token-service.js";
 import {
   productAnalyticsEventBodySchema,
+  ProductAnalyticsPreferenceAgeKind,
   ProductAnalyticsPreferenceUpdateOutcome,
 } from "../types/product-analytics.js";
 
@@ -30,17 +33,25 @@ export type ProductAnalyticsRouteOptions = {
 };
 
 export const productAnalyticsRoutes: FastifyPluginAsync<ProductAnalyticsRouteOptions> = async (fastify, opts) => {
-  fastify.get<{ Reply: ProductAnalyticsPreferenceReply }>(
+  fastify.get<{ Reply: CurrentProductAnalyticsPreferenceReply }>(
     "/product-analytics/preference",
     { preHandler: opts.requireAuth },
     async (request) => {
       const record = await opts.productAnalyticsPreferenceService.getPreference({
         userId: getUserId({ request }),
       });
-      const replyResult = productAnalyticsPreferenceReplySchema.safeParse({
+      const replyResult = currentProductAnalyticsPreferenceReplySchema.safeParse({
         preference: record.preference,
         revision: record.revision,
         userKey: record.userKey,
+        // Accounts start at revision 1, and every change raises it.
+        preferenceAge:
+          record.revision === 1
+            ? { kind: ProductAnalyticsPreferenceAgeKind.Unlimited }
+            : {
+                kind: ProductAnalyticsPreferenceAgeKind.SinceChange,
+                milliseconds: Math.max(0, record.readAt.getTime() - record.updatedAt.getTime()),
+              },
       });
       if (!replyResult.success) {
         throw new InternalServerError({
