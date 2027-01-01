@@ -68,7 +68,7 @@ const baseConfigSchema = z.object({
     .string()
     .transform((value) => value.split(","))
     .pipe(z.array(z.string().min(1)).min(1)),
-  RELAY_URL: z.string().min(1, "RELAY_URL is required"),
+  RELAY_URL: z.url({ protocol: /^wss?$/, error: "RELAY_URL must be a ws:// or wss:// URL" }),
   // Dedicated GitHub App with only `issues: write` on the private triage repo
   // that POST /issue-reports mirrors into. Not the Sesori Bot app.
   ISSUE_REPORTS_GITHUB_APP_ID: z.string().regex(/^\d+$/, "ISSUE_REPORTS_GITHUB_APP_ID must be numeric"),
@@ -77,7 +77,9 @@ const baseConfigSchema = z.object({
     .string()
     .regex(/^\d+$/, "ISSUE_REPORTS_GITHUB_INSTALLATION_ID must be numeric"),
   ISSUE_REPORTS_GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "ISSUE_REPORTS_GITHUB_REPO must be owner/name"),
-  RELAY_WEBHOOK_SECRET: z.string().optional(),
+  // Shared with the relay: it authenticates its reports to /internal/* and our
+  // calls to the relay's own /internal/* endpoints.
+  RELAY_WEBHOOK_SECRET: z.string().min(1, "RELAY_WEBHOOK_SECRET is required"),
   // Fallback commit for `GET /version` when the image carries none, such as
   // a build context without `.git`; the Docker build normally supplies it.
   // Anything that is not a hex commit id, including an unresolved binding,

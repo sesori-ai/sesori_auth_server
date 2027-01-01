@@ -10,11 +10,8 @@ function secretsMatch(provided: string, secret: string): boolean {
   return providedBuf.length === secretBuf.length && timingSafeEqual(providedBuf, secretBuf);
 }
 
-export function createRelayAuthMiddleware(secret: string | undefined) {
+export function createRelayAuthMiddleware(secret: string) {
   return async function requireRelayAuth(request: FastifyRequest, _reply: FastifyReply): Promise<void> {
-    if (!secret) {
-      throw new UnauthenticatedError({ debugMessage: "Relay webhook not configured" });
-    }
     const provided = request.headers["x-relay-secret"];
     if (typeof provided !== "string" || !secretsMatch(provided, secret)) {
       throw new UnauthenticatedError({ debugMessage: "Invalid relay secret" });

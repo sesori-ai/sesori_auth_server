@@ -60,6 +60,9 @@ import { IssueReportService } from "../../src/services/issue-report-service.js";
 import type { GithubIssueCreator } from "../../src/clients/github-issues-client.js";
 import { FakeGithubIssues } from "./fake-github-issues.js";
 import { FakeEmailSender } from "./fake-email-sender.js";
+import { FakeRelay } from "./fake-relay.js";
+import type { RelayConnectionCloser } from "../../src/clients/relay-client.js";
+import { RelayConnectionService } from "../../src/services/relay-connection-service.js";
 import type { TransactionalEmailSender } from "../../src/clients/resend-email-client.js";
 import { OptionalEmailRecipientRepository } from "../../src/repositories/optional-email-recipient-repo.js";
 import { DesktopLinkEmailService } from "../../src/services/desktop-link-email-service.js";
@@ -119,6 +122,7 @@ export type TestAppOverrides = {
   issueReportGithub?: GithubIssueCreator;
   serverFailureService?: ServerFailureService;
   emailSender?: TransactionalEmailSender;
+  relay?: RelayConnectionCloser;
   voiceService?: VoiceService;
   /** Registers the Omnio routes when set; they stay unregistered by default, as without a US Soniox key. */
   omnioInteractionService?: OmnioInteractionService | null;
@@ -271,7 +275,14 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   const notificationService =
     overrides?.notificationService ?? new NotificationService(deviceTokenRepo, null, settingsService);
   const bridgeStateTracker = overrides?.bridgeStateTracker ?? new BridgeStateTracker({ notificationService });
-  const bridgeService = overrides?.bridgeService ?? new BridgeService({ bridgeRepo, bridgeStateTracker });
+  const relayConnectionService = new RelayConnectionService({
+    relay: overrides?.relay ?? new FakeRelay(),
+    onCallFailed: (args) =>
+      serverFailureService.recordBackground({ task: BackgroundTask.RelayConnectionClose, ...args }),
+    retryDelaysMs: [0, 0],
+  });
+  const bridgeService =
+    overrides?.bridgeService ?? new BridgeService({ bridgeRepo, bridgeStateTracker, relayConnectionService });
   const activationService =
     overrides?.activationService ??
     new ActivationService({ activationStateRepo, bridgeRepo, dailyUsageRepo, deviceTokenRepo, userRepo });
@@ -291,6 +302,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
     oauthAccountRepo,
     passwordAccountRepo,
     bridgeService,
+    relayConnectionService,
     emailResolver: new OptionalEmailRecipientRepository(dbAccessor),
   });
   const voiceService =
@@ -459,6 +471,7 @@ export async function createTestApp(overrides?: TestAppOverrides): Promise<TestC
   async function cleanup(): Promise<void> {
     await bridgeStateTracker.dispose();
     await app.close();
+    await relayConnectionService.dispose();
     await serverFailureService.drain();
     await signInStepService.drain();
     await dbAccessor.getDb(MongoDbDatabase.Auth).dropDatabase();

@@ -41,6 +41,7 @@ function validEnv(overrides: Record<string, string> = {}): Record<string, string
     APPLE_PRIVATE_KEY: "apple-private",
     ALLOWED_REDIRECT_URIS: "https://api.sesori.com/callback",
     RELAY_URL: "wss://relay.sesori.com",
+    RELAY_WEBHOOK_SECRET: "secret",
     ISSUE_REPORTS_GITHUB_APP_ID: "1",
     ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n",
     ISSUE_REPORTS_GITHUB_INSTALLATION_ID: "2",
@@ -79,6 +80,16 @@ describe("loadSonioxPurgeConfig", () => {
     assert.throws(() => loadSonioxPurgeConfig({}), /SonioxPurgeConfigError/);
     assert.throws(() => loadSonioxPurgeConfig({ SONIOX_API_KEY: "" }), /SonioxPurgeConfigError/);
     assert.throws(() => loadSonioxPurgeConfig({ SONIOX_API_KEY: "k", SONIOX_REGION: "jp" }), /SonioxPurgeConfigError/);
+  });
+});
+
+describe("relay configuration", () => {
+  it("requires a WebSocket URL and the shared secret", () => {
+    const { RELAY_WEBHOOK_SECRET: _omitted, ...withoutSecret } = validEnv();
+    assert.equal(configSchema.safeParse(validEnv()).success, true);
+    assert.equal(configSchema.safeParse(validEnv({ RELAY_URL: "https://relay.sesori.com" })).success, false);
+    assert.equal(configSchema.safeParse(validEnv({ RELAY_WEBHOOK_SECRET: "" })).success, false);
+    assert.equal(configSchema.safeParse(withoutSecret).success, false);
   });
 });
 

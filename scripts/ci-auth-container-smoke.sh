@@ -84,6 +84,7 @@ docker run -d --name "$auth" --network "$network" -p 3001:3001 \
   -e GOOGLE_CLIENT_SECRET=ci-test \
   -e ALLOWED_REDIRECT_URIS=http://localhost:3000/callback \
   -e RELAY_URL=ws://localhost:8080 \
+  -e RELAY_WEBHOOK_SECRET=ci-test \
   -e ISSUE_REPORTS_GITHUB_APP_ID=1 \
   -e ISSUE_REPORTS_GITHUB_APP_PRIVATE_KEY=ci-test \
   -e ISSUE_REPORTS_GITHUB_INSTALLATION_ID=2 \

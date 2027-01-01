@@ -5,6 +5,7 @@ import type { BridgeSummary } from "../../src/models/api.js";
 import type { BridgeRepository } from "../../src/repositories/bridge-repo.js";
 import { BridgeService } from "../../src/services/bridge-service.js";
 import type { BridgeStateTracker } from "../../src/services/bridge-state-tracker.js";
+import type { RelayConnectionService } from "../../src/services/relay-connection-service.js";
 
 describe("POST /auth/revoke", () => {
   let ctx: TestContext;
@@ -140,6 +141,7 @@ class FailingRevokeAllBridgeService extends BridgeService {
     super({
       bridgeRepo: {} as BridgeRepository,
       bridgeStateTracker: {} as BridgeStateTracker,
+      relayConnectionService: {} as RelayConnectionService,
     });
   }
 

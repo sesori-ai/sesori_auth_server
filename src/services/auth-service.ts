@@ -17,6 +17,7 @@ import type { User } from "../models/documents.js";
 import type { UserProfile } from "../models/api.js";
 import type { DeviceTokenRepository } from "../repositories/device-token-repo.js";
 import type { BridgeService } from "./bridge-service.js";
+import type { RelayConnectionService } from "./relay-connection-service.js";
 import { TokenService } from "./token-service.js";
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
@@ -38,6 +39,7 @@ export class AuthService {
   readonly #passwordAccountRepo: PasswordAccountRepository;
   readonly #deviceTokenRepo?: DeviceTokenRepository;
   readonly #bridgeService: BridgeService;
+  readonly #relayConnectionService: RelayConnectionService;
   readonly #emailResolver: OptionalEmailRecipientRepository;
 
   constructor(deps: {
@@ -47,6 +49,7 @@ export class AuthService {
     passwordAccountRepo: PasswordAccountRepository;
     deviceTokenRepo?: DeviceTokenRepository;
     bridgeService: BridgeService;
+    relayConnectionService: RelayConnectionService;
     emailResolver: OptionalEmailRecipientRepository;
   }) {
     this.#tokenService = deps.tokenService;
@@ -55,6 +58,7 @@ export class AuthService {
     this.#passwordAccountRepo = deps.passwordAccountRepo;
     this.#deviceTokenRepo = deps.deviceTokenRepo;
     this.#bridgeService = deps.bridgeService;
+    this.#relayConnectionService = deps.relayConnectionService;
     this.#emailResolver = deps.emailResolver;
   }
 
@@ -293,8 +297,11 @@ export class AuthService {
     throw new UnauthenticatedError({ debugMessage: "Auth account not found for refresh token" });
   }
 
+  // Ends every sign-in of the account; one device signing out alone never gets
+  // here (the apps then only drop their own tokens).
   async logoutUser(userId: string): Promise<void> {
     await this.#userRepo.incrementTokenVersion(userId);
+    this.#relayConnectionService.closeForAccount({ userId });
     if (this.#deviceTokenRepo) {
       await this.#deviceTokenRepo.deleteAllForUser(userId);
     }

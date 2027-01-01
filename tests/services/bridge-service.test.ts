@@ -4,11 +4,14 @@ import { BridgeConnectionNotificationPolicy, BridgeStatus } from "../../src/mode
 import type { BridgeRepository } from "../../src/repositories/bridge-repo.js";
 import { BridgeService } from "../../src/services/bridge-service.js";
 import type { BridgeStateTracker } from "../../src/services/bridge-state-tracker.js";
+import { RelayConnectionService } from "../../src/services/relay-connection-service.js";
+import { FakeRelay } from "../helpers/fake-relay.js";
 
 function createService(args: { bridgeRepo: object; bridgeStateTracker: object }): BridgeService {
   return new BridgeService({
     bridgeRepo: args.bridgeRepo as unknown as BridgeRepository,
     bridgeStateTracker: args.bridgeStateTracker as unknown as BridgeStateTracker,
+    relayConnectionService: new RelayConnectionService({ relay: new FakeRelay(), onCallFailed: () => undefined }),
   });
 }
 
