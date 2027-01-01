@@ -28,7 +28,7 @@ By accessing or using the Service, you agree to these Terms and Conditions. If y
 
 ## 3. Eligibility and authority
 
-3.1. You may use the Service only if you are at least 16 years old, or the minimum age at which you can validly consent to the processing of your personal data under applicable law in your jurisdiction if that age is lower. If you are under that age, you may not access or use the Service, and you must not submit any information to us.
+3.1. You may use the Service only if you are at least 16 years old, or the minimum age at which you can validly consent to the processing of your personal data under applicable law in your jurisdiction if that age is lower. If you are under that age, you may not access or use the Service, and you must not submit any information to us. You must be at least 18 years old to use voice input on Android devices. On some of them, it uses a speech recognition model from Google that is only available to adults.
 
 3.2. You may use the Service only if you have the legal capacity and authority to enter into this agreement.
 
