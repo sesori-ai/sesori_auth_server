@@ -35,12 +35,14 @@ import type { DeviceKeyService } from "./services/device-key-service.js";
 import { ServerFailureErrorType } from "./models/server-failure.js";
 import { type ServerFailureService, toServerFailureErrorType } from "./services/server-failure-service.js";
 import type { SignInStepService } from "./services/sign-in-step-service.js";
+import type { AccountDeletionProofService } from "./services/account-deletion-proof-service.js";
 import type { AccountDeletionService } from "./services/account-deletion-service.js";
 import type { IssueReportService } from "./services/issue-report-service.js";
 import type { OptionalEmailRouteServices } from "./optional-email-composition.js";
 import { installRoutes } from "./routes/install.js";
 import { legalRoutes } from "./routes/legal.js";
 import { tokenRoutes } from "./routes/token.js";
+import { accountDeletionRoutes } from "./routes/auth/account-deletion.js";
 import { appleRoutes } from "./routes/auth/apple.js";
 import { appleNativeRoutes } from "./routes/auth/apple-native.js";
 import { passwordRoutes } from "./routes/auth/email.js";
@@ -91,6 +93,7 @@ export type AppServices = {
   issueReportService: IssueReportService;
   serverFailureService: ServerFailureService;
   accountDeletionService: AccountDeletionService;
+  accountDeletionProofService: AccountDeletionProofService;
   signInStepService: SignInStepService;
   notificationService: NotificationService;
   activationService: ActivationService;
@@ -304,6 +307,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     githubClient: services.githubClient,
     pendingAuthStore: services.pendingAuthStore,
     signInStepService: services.signInStepService,
+    deletionProofService: services.accountDeletionProofService,
   });
   await app.register(googleRoutes, {
     config: services.config,
@@ -312,6 +316,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     googleClient: services.googleClient,
     pendingAuthStore: services.pendingAuthStore,
     signInStepService: services.signInStepService,
+    deletionProofService: services.accountDeletionProofService,
   });
   await app.register(appleRoutes, {
     config: services.config,
@@ -320,11 +325,20 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     appleClient: services.appleClient,
     pendingAuthStore: services.pendingAuthStore,
     signInStepService: services.signInStepService,
+    deletionProofService: services.accountDeletionProofService,
   });
   await app.register(appleNativeRoutes, {
     authService: services.authService,
     appleNativeVerifier: services.appleNativeVerifier,
     config: services.config,
+  });
+  await app.register(accountDeletionRoutes, {
+    config: services.config,
+    deletionProofService: services.accountDeletionProofService,
+    appleNativeVerifier: services.appleNativeVerifier,
+    tokenService: services.tokenService,
+    resolveClientIp,
+    requireAuth,
   });
   await app.register(passwordRoutes, {
     authService: services.authService,

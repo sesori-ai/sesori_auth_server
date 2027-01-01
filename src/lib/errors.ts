@@ -1,3 +1,4 @@
+import { AccountDeletionRefusal } from "../models/account-deletion.js";
 export class ApiError extends Error {
   public responseBody?: Record<string, unknown>;
   /** Positive whole seconds for a `Retry-After` header, set only by retryable errors. */
@@ -30,6 +31,24 @@ export class UnauthenticatedError extends ApiError {
 export class ForbiddenError extends ApiError {
   constructor(opts?: { debugMessage?: string; nestedError?: unknown }) {
     super("forbidden", 403, opts?.debugMessage, opts?.nestedError);
+  }
+}
+
+/** The reply carries the reason as its error code; the apps decide by it. */
+export class AccountDeletionRefusedError extends ApiError {
+  constructor(args: { refusal: AccountDeletionRefusal }) {
+    super(args.refusal, statusForRefusal(args), `Account deletion refused: ${args.refusal}`);
+  }
+}
+
+function statusForRefusal(args: { refusal: AccountDeletionRefusal }): 403 | 409 {
+  switch (args.refusal) {
+    case AccountDeletionRefusal.BrowserProofUnavailable:
+    case AccountDeletionRefusal.DifferentAccount:
+      return 409;
+    case AccountDeletionRefusal.ProofRejected:
+    case AccountDeletionRefusal.DeletionPassInvalid:
+      return 403;
   }
 }
 

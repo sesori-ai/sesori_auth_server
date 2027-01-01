@@ -184,7 +184,7 @@ describe("Token routes", () => {
       assert.equal(body.user.provider, user.provider);
       assert.equal(body.user.providerUserId, user.providerUserId);
       assert.deepEqual(body.bridges, []);
-      assert.deepEqual(Object.keys(body).sort(), ["bridges", "user"]);
+      assert.deepEqual(Object.keys(body).sort(), ["accountDeletion", "bridges", "user"]);
       assert.deepEqual(Object.keys(body.user).sort(), [
         "email",
         "id",

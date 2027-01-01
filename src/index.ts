@@ -64,6 +64,7 @@ import { FeedbackService } from "./services/feedback-service.js";
 import { DeviceKeyService } from "./services/device-key-service.js";
 import { AccountDataRepository } from "./repositories/account-data-repo.js";
 import { AccountDeletionRepository } from "./repositories/account-deletion-repo.js";
+import { AccountDeletionProofService } from "./services/account-deletion-proof-service.js";
 import { AccountDeletionService } from "./services/account-deletion-service.js";
 import { IssueReportService } from "./services/issue-report-service.js";
 import { ServerFailureRepository } from "./repositories/server-failure-repo.js";
@@ -234,6 +235,12 @@ async function main() {
     keyId: config.APPLE_KEY_ID,
     privateKey: config.APPLE_PRIVATE_KEY,
   });
+  const accountDeletionProofService = new AccountDeletionProofService({
+    oauthAccountRepo,
+    passwordAccountRepo,
+    accountDeletionService,
+    apple: appleClient,
+  });
   const appleNativeVerifier = new AppleNativeVerifier({
     clientId: config.APPLE_CLIENT_ID,
     iosClientId: config.APPLE_IOS_CLIENT_ID,
@@ -374,6 +381,7 @@ async function main() {
     issueReportService,
     serverFailureService,
     accountDeletionService,
+    accountDeletionProofService,
     signInStepService,
     notificationService,
     activationService,
@@ -401,7 +409,7 @@ async function main() {
   const shutdown = createShutdownHandler({
     app,
     mongo: dbConnector,
-    waiters: [pendingAuthStore, appClientPresenceService],
+    waiters: [pendingAuthStore, accountDeletionProofService, appClientPresenceService],
     readDrainers: [
       appClientPresenceService,
       { drainReleasedReads: () => serverFailureService.drain() },

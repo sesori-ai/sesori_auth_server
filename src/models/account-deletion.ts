@@ -33,3 +33,49 @@ export const openAccountDeletionsReplySchema = z.object({
 });
 
 export type OpenAccountDeletionsReply = z.infer<typeof openAccountDeletionsReplySchema>;
+
+export enum DeletionProofStatus {
+  Pending = "pending",
+  Complete = "complete",
+  DifferentAccount = "different_account",
+  Denied = "denied",
+  Expired = "expired",
+  Error = "error",
+}
+
+/** Why a proof or a deletion was refused; the apps decide by these values. */
+export enum AccountDeletionRefusal {
+  BrowserProofUnavailable = "browser_proof_unavailable",
+  DifferentAccount = "different_account",
+  ProofRejected = "proof_rejected",
+  DeletionPassInvalid = "deletion_pass_invalid",
+}
+
+/** What became of Sesori's access at Apple. */
+export enum AppleAccess {
+  Removed = "removed",
+  /** Apple didn't answer, or the proof gave nothing to revoke. */
+  NotRemoved = "not_removed",
+  NotApplicable = "not_applicable",
+}
+
+export const appleDeletionProofBodySchema = z.object({
+  idToken: z.string().min(1),
+  nonce: z.string().min(1),
+  authorizationCode: z.string().min(1).nullish(),
+});
+
+export const passwordDeletionProofBodySchema = z.object({ password: z.string().min(1) });
+
+export const deleteAccountBodySchema = z.object({ deletionPass: z.string().min(1) });
+
+export type BrowserDeletionProofReply = { authUrl: string; expiresIn: number };
+
+export type DeletionPassReply = { deletionPass: string; expiresIn: number };
+
+export type DeletionProofStatusReply =
+  | ({ status: DeletionProofStatus.Complete } & DeletionPassReply)
+  | { status: DeletionProofStatus.Error; message?: string }
+  | { status: Exclude<DeletionProofStatus, DeletionProofStatus.Complete | DeletionProofStatus.Error> };
+
+export type DeleteAccountReply = { status: "deleted"; appleAccess: AppleAccess };

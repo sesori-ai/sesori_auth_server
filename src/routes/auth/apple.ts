@@ -7,10 +7,12 @@ import { BadRequestError } from "../../lib/errors.js";
 import { isAllowedRedirectUri, isLocalhostRedirectUri } from "../../lib/redirect-uri.js";
 import type { StateStore } from "../../lib/state-store.js";
 import type { OAuthInitQuery, OAuthInitReply, OAuthPendingInitReply } from "../../models/api.js";
+import type { AccountDeletionProofService } from "../../services/account-deletion-proof-service.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
 import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
+  buildProviderAuthUrl,
   createOAuthPendingInitReply,
   createPendingOAuthInit,
   getProviderCallbackRedirectUri,
@@ -48,10 +50,12 @@ export type AppleRouteOptions = {
   appleClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
+  deletionProofService: AccountDeletionProofService;
 };
 
 export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, appleClient, pendingAuthStore, signInStepService } = opts;
+  const { config, authService, stateStore, appleClient, pendingAuthStore, signInStepService, deletionProofService } =
+    opts;
 
   // Apple uses response_mode=form_post, so the callback arrives as POST
   // with application/x-www-form-urlencoded body instead of query params.
@@ -111,18 +115,12 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
       device,
     });
 
-    const authUrl = new URL("https://appleid.apple.com/auth/authorize");
-    authUrl.searchParams.set("client_id", config.APPLE_CLIENT_ID);
-    authUrl.searchParams.set(
-      "redirect_uri",
-      getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Apple),
-    );
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("scope", "name email");
-    authUrl.searchParams.set("state", session.state);
-    authUrl.searchParams.set("code_challenge", codeChallenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-    authUrl.searchParams.set("response_mode", "form_post");
+    const authUrl = buildProviderAuthUrl({
+      config,
+      provider: OAuthProviderName.Apple,
+      state: session.state,
+      codeChallenge,
+    });
 
     return createOAuthPendingInitReply({ session, authUrl });
   });
@@ -190,6 +188,7 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
         authService,
         pendingAuthStore,
         signInStepService,
+        deletionProofService,
         clientId: config.APPLE_CLIENT_ID,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Apple),
       },
@@ -203,6 +202,7 @@ export const appleRoutes: FastifyPluginAsync<AppleRouteOptions> = async (fastify
       authService,
       pendingAuthStore,
       signInStepService,
+      deletionProofService,
     });
   });
 };

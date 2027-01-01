@@ -13,10 +13,12 @@ import type {
   AuthTokensReply,
   OAuthPendingInitReply,
 } from "../../models/api.js";
+import type { AccountDeletionProofService } from "../../services/account-deletion-proof-service.js";
 import type { AuthService } from "../../services/auth-service.js";
 import type { PendingAuthStore } from "../../services/pending-auth-store.js";
 import type { SignInStepService } from "../../services/sign-in-step-service.js";
 import {
+  buildProviderAuthUrl,
   createOAuthPendingInitReply,
   createPendingOAuthInit,
   getProviderCallbackRedirectUri,
@@ -45,10 +47,12 @@ export type GoogleRouteOptions = {
   googleClient: OAuthClient;
   pendingAuthStore: PendingAuthStore;
   signInStepService: SignInStepService;
+  deletionProofService: AccountDeletionProofService;
 };
 
 export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fastify, opts) => {
-  const { config, authService, stateStore, googleClient, pendingAuthStore, signInStepService } = opts;
+  const { config, authService, stateStore, googleClient, pendingAuthStore, signInStepService, deletionProofService } =
+    opts;
 
   fastify.get<{ Querystring: OAuthInitQuery; Reply: OAuthInitReply }>("/auth/google", async (request) => {
     const queryResult = googleInitQuerySchema.safeParse(request.query);
@@ -91,19 +95,12 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
       device,
     });
 
-    const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authUrl.searchParams.set("client_id", config.GOOGLE_CLIENT_ID);
-    authUrl.searchParams.set(
-      "redirect_uri",
-      getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Google),
-    );
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("scope", "openid profile email");
-    authUrl.searchParams.set("state", session.state);
-    authUrl.searchParams.set("code_challenge", codeChallenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-    authUrl.searchParams.set("access_type", "offline");
-    authUrl.searchParams.set("prompt", "consent");
+    const authUrl = buildProviderAuthUrl({
+      config,
+      provider: OAuthProviderName.Google,
+      state: session.state,
+      codeChallenge,
+    });
 
     return createOAuthPendingInitReply({ session, authUrl });
   });
@@ -148,6 +145,7 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
         authService,
         pendingAuthStore,
         signInStepService,
+        deletionProofService,
         clientId: config.GOOGLE_CLIENT_ID,
         clientSecret: config.GOOGLE_CLIENT_SECRET,
         callbackRedirectUri: getProviderCallbackRedirectUri(config.AUTH_BASE_URL, OAuthProviderName.Google),
@@ -160,5 +158,6 @@ export const googleRoutes: FastifyPluginAsync<GoogleRouteOptions> = async (fasti
     authService,
     pendingAuthStore,
     signInStepService,
+    deletionProofService,
   });
 };
