@@ -52,7 +52,7 @@ export type OmnioInteractionConfig = {
   voice: string;
   tools: OmnioFunctionTool[];
   primer: OmnioPrimerItem[];
-  userId: string;
+  userReference: string;
 };
 
 export function toSonioxCreateInteractionRequest(args: {
@@ -71,7 +71,7 @@ export function toSonioxCreateInteractionRequest(args: {
     transport: SonioxInteractionTransport.WebRtc,
     system_events_enabled: true,
     max_duration_ms: OMNIO_MAX_DURATION_MS,
-    client_reference_id: config.userId,
+    client_reference_id: config.userReference,
   };
 }
 

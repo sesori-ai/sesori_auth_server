@@ -10,6 +10,7 @@ import {
   type TranscriptionRequest,
   type TranscriptionResult,
 } from "../types/transcription.js";
+import { providerUserReferenceFor } from "../lib/provider-user-reference.js";
 
 /** A chat completion's first choice, unjudged: callers decide which finish reasons they accept. */
 export type ChatCompletionOutcome = {
@@ -22,14 +23,16 @@ export type ChatCompletionOutcome = {
 export class OpenAIClient implements AsyncTranscriptionClient {
   readonly #client: OpenAI;
   readonly #model: string;
+  readonly #pseudonymizationKey: Uint8Array;
 
-  constructor(args: { apiKey: string; model: string }) {
+  constructor(args: { apiKey: string; model: string; pseudonymizationKey: Uint8Array }) {
     this.#client = new OpenAI({
       apiKey: args.apiKey,
       maxRetries: 2,
       timeout: 60_000,
     });
     this.#model = args.model;
+    this.#pseudonymizationKey = args.pseudonymizationKey;
   }
 
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResult> {
@@ -76,7 +79,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
    * @param args.userMessage - User message to send to the assistant
    * @param args.model - Model to use (overrides the default model if provided)
    * @param args.responseFormat - Optional response format (e.g., a JSON schema)
-   * @param args.userId - User ID to use for safety identifier
+   * @param args.userId - Account the request is for; OpenAI only gets a reference derived from it
    * @returns The content string from the first choice in the response
    */
   async chatCompletion(args: {
@@ -95,7 +98,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
         ],
         ...(args.responseFormat ? { response_format: args.responseFormat } : {}),
         reasoning_effort: "none",
-        safety_identifier: args.userId,
+        safety_identifier: this.#safetyIdentifierFor({ userId: args.userId }),
       },
       { timeout: 30_000 },
     );
@@ -106,6 +109,10 @@ export class OpenAIClient implements AsyncTranscriptionClient {
     }
 
     return content;
+  }
+
+  #safetyIdentifierFor(args: { userId: string }): string {
+    return providerUserReferenceFor({ userId: args.userId, pseudonymizationKey: this.#pseudonymizationKey });
   }
 
   /** Like `chatCompletion`, but returns the finish reason and refusal instead of trusting any text. */
@@ -123,7 +130,7 @@ export class OpenAIClient implements AsyncTranscriptionClient {
           { role: "user", content: args.userMessage },
         ],
         reasoning_effort: "none",
-        safety_identifier: args.userId,
+        safety_identifier: this.#safetyIdentifierFor({ userId: args.userId }),
       },
       { timeout: 30_000 },
     );

@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { ObjectId } from "mongodb";
 import type { User } from "../../src/models/documents.js";
 import { AuthDbCollection, MongoDbDatabase } from "../../src/types/mongo.js";
-import { createTestApp, type TestContext, type TestUser } from "../helpers/setup.js";
+import {
+  createTestApp,
+  type TestContext,
+  type TestUser,
+  testProductAnalyticsPseudonymizationKey,
+} from "../helpers/setup.js";
+import { providerUserReferenceFor } from "../../src/lib/provider-user-reference.js";
 import { BadRequestError as OpenAIBadRequestError } from "openai";
 import { OpenAIClient } from "../../src/clients/openai-client.js";
 import { SonioxInteractionsClient } from "../../src/clients/soniox-interactions-client.js";
@@ -30,7 +36,11 @@ function fixtureOmnioService(args: { sonioxBodies: unknown[] }): OmnioInteractio
       return new Response(JSON.stringify(responseFixture), { status: 201 });
     },
   });
-  return new OmnioInteractionService({ client, voice: "Emma" });
+  return new OmnioInteractionService({
+    client,
+    voice: "Emma",
+    pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+  });
 }
 
 /** Calls all three routes as `user` and returns their status codes plus the access answer. */
@@ -130,7 +140,13 @@ describe("voice Omnio routes", () => {
         expiresAt: "2026-12-20T12:01:00Z",
       });
       const sent = sonioxBodies.at(-1) as { client_reference_id: string; history: unknown[] };
-      assert.equal(sent.client_reference_id, allowed.userId);
+      assert.equal(
+        sent.client_reference_id,
+        providerUserReferenceFor({
+          userId: allowed.userId,
+          pseudonymizationKey: testProductAnalyticsPseudonymizationKey,
+        }),
+      );
       assert.deepEqual(sent.history, [
         { type: "user_input", text: "What did we decide?", typed: true },
         { type: "agent_output", text: "We decided to ship the fix today." },

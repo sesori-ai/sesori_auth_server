@@ -218,7 +218,7 @@ describe("VoiceService provider failure mapping", () => {
     mock.method(Transcriptions.prototype, "create", async (body: { languages: string[] }) => ({
       text: answer(body.languages),
     }));
-    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe" });
+    return new OpenAIClient({ apiKey: "test-key", model: "gpt-transcribe", pseudonymizationKey: Buffer.alloc(32, 7) });
   };
   const sonioxClient = (answer: (languages: string[]) => string): AsyncTranscriptionClient => {
     let text = "";

@@ -198,7 +198,11 @@ async function main() {
     },
   });
 
-  const openai = new OpenAIClient({ apiKey: config.OPENAI_API_KEY, model: config.OPENAI_TRANSCRIPTION_MODEL });
+  const openai = new OpenAIClient({
+    apiKey: config.OPENAI_API_KEY,
+    model: config.OPENAI_TRANSCRIPTION_MODEL,
+    pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
+  });
   console.log(`OpenAI client initialized (model: ${config.OPENAI_TRANSCRIPTION_MODEL})`);
 
   const githubClient = new GithubClient();
@@ -306,7 +310,11 @@ async function main() {
   const voiceOmnio = {
     accessPolicy: new OmnioAccessPolicy({ allowlist: config.OMNIO_ALLOWED_EMAILS, authService }),
     omnioInteractionService: omnioClient
-      ? new OmnioInteractionService({ client: omnioClient, voice: config.OMNIO_VOICE })
+      ? new OmnioInteractionService({
+          client: omnioClient,
+          voice: config.OMNIO_VOICE,
+          pseudonymizationKey: config.PRODUCT_ANALYTICS_PSEUDONYMIZATION_KEY,
+        })
       : null,
     voiceSummaryService: new VoiceSummaryService({ openai, dailyUsageRepo, model: config.OPENAI_VOICE_SUMMARY_MODEL }),
   };

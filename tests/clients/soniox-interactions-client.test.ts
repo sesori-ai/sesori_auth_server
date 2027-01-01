@@ -35,7 +35,7 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
       baseUrl: "https://api.soniox.com",
       fetchFn: fakeFetch({ status: 201, body: readFixture("soniox-create-interaction-response.json"), calls }),
     });
-    const service = new OmnioInteractionService({ client, voice: "Emma" });
+    const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
     const reply = await service.createInteraction({
       userId: "64b7f0c2a1b2c3d4e5f60718",
@@ -84,7 +84,7 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
       baseUrl: "https://api.soniox.com",
       fetchFn: fakeFetch({ status: 201, body: readFixture("soniox-create-interaction-response.json"), calls }),
     });
-    const service = new OmnioInteractionService({ client, voice: "Emma" });
+    const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
     await service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] });
 
@@ -102,7 +102,7 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
         calls: [],
       }),
     });
-    const service = new OmnioInteractionService({ client, voice: "Emma" });
+    const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
     await assert.rejects(
       service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] }),
@@ -117,7 +117,7 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
       baseUrl: "https://api.soniox.com",
       fetchFn: fakeFetch({ status: 201, body: { interaction_id: "x" }, calls: [] }),
     });
-    const service = new OmnioInteractionService({ client, voice: "Emma" });
+    const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
     await assert.rejects(
       service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] }),
@@ -133,7 +133,7 @@ describe("SonioxInteractionsClient through OmnioInteractionService", () => {
         throw new TypeError("fetch failed");
       },
     });
-    const service = new OmnioInteractionService({ client, voice: "Emma" });
+    const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
     await assert.rejects(
       service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] }),
@@ -162,7 +162,7 @@ describe("SonioxInteractionsClient error details", () => {
         baseUrl: "https://api.soniox.com",
         fetchFn,
       });
-      const service = new OmnioInteractionService({ client, voice: "Emma" });
+      const service = new OmnioInteractionService({ client, voice: "Emma", pseudonymizationKey: Buffer.alloc(32, 7) });
 
       await assert.rejects(
         service.createInteraction({ userId: "64b7f0c2a1b2c3d4e5f60718", primer: [] }),
